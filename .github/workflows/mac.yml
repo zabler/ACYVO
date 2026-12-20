@@ -16,6 +16,8 @@ jobs:
   mac:
     runs-on: macos-latest
     timeout-minutes: 25
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -69,6 +71,21 @@ jobs:
           osascript -e 'tell application "System Events" to get name of every process whose background only is false' || true
           pkill -x ACYVO || true
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | head || true
+
+      # Results also go to a throwaway branch (one commit, overwritten each run) so they can be fetched with git.
+      - name: Push results to ci-results branch
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/results
+          cp -R snapshots package-build.log xcodebuild.log /tmp/results/ 2>/dev/null || true
+          cd /tmp/results
+          echo "$GITHUB_SHA" > commit.txt
+          git init -q -b ci-results
+          git add -A
+          git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -q -m "CI results for $GITHUB_SHA"
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-results
 
       - name: Upload results
         if: always()
