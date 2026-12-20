@@ -10,7 +10,8 @@ ACYVO only reads. It never creates, changes or deletes events or reminders; edit
 - **Live data:** events and reminders come straight from the system calendar store (iCloud, Exchange, Google, subscriptions) in their calendar colours, and update when something changes.
 - **Four kinds of entries:** all-day events are filled pills, timed events are a dot with the title, reminders with a due date are an open circle. Events that run over several days are thin stripes in fixed lanes down the column, with the title as a pill on the first day and repeated at the top of each month.
 - **Busy days:** each day shows as many titles as fit readably (usually one or two, up to three on wide windows) and "+n" for the rest. Up to four multi-day stripes are drawn side by side.
-- **Preview:** hover a day to see everything on it. Click a day or an entry to pin the preview; a clicked entry is highlighted. Double-click an entry to open it in Apple Calendar or Reminders, or double-click the free part of a day to open that day.
+- **Preview:** hover a day to see everything on it. Click a day or an entry to pin the preview so you can click inside it; it lets go by itself once the pointer leaves the day and the preview. Double-click an entry to open it in Apple Calendar or Reminders, or double-click the free part of a day to open that day.
+- **Which stripe is which:** pointing at a stripe, a title or a row in the preview highlights that event's stripe along its whole length and marks its row in the preview.
 - **Calendar filter:** show or hide calendars and reminder lists in the sidebar. Save selections as calendar sets.
 - **Search:** type in the search field to highlight matching titles and locations and fade everything else.
 - **All-day only:** hides timed events and reminders, leaving trips, holidays and deadlines.
