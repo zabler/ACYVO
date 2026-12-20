@@ -499,7 +499,7 @@ struct EventHighlight: View {
     }
 }
 
-/// Draws the highlight ring around a day and places its preview panel beside it.
+/// Places a day's preview panel beside it.
 ///
 /// The panel sits flush against the day's right edge (left edge in the last columns), so the pointer
 /// can move sideways straight into it while moving up or down the column stays free.
@@ -531,13 +531,6 @@ struct PreviewPlacement: View {
             Color.clear
                 .frame(width: metrics.size.width, height: metrics.size.height)
                 .allowsHitTesting(false)
-                .overlay(alignment: .topLeading) {
-                    Rectangle()
-                        .strokeBorder(config.theme.accent, lineWidth: 2)
-                        .frame(width: rect.width, height: rect.height)
-                        .offset(x: rect.minX, y: rect.minY)
-                        .allowsHitTesting(false)
-                }
                 .overlay(alignment: .topLeading) {
                     if showPanel && growsUp {
                         VStack(spacing: 0) {
