@@ -5,6 +5,9 @@ name: macOS build
 # or "full" (also tests, the Xcode app build and a launch screenshot).
 on:
   push:
+    # Branches are checked before they are merged, so main does not run this again.
+    branches-ignore:
+      - main
     paths:
       - ".ci/mac-trigger"
 
