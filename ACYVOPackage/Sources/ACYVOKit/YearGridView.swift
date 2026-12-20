@@ -410,8 +410,12 @@ struct LivePreviewOverlay: View {
     var body: some View {
         let emphasised = hover.emphasisedItemID
         ZStack(alignment: .topLeading) {
-            if let emphasised {
-                EventHighlight(itemID: emphasised, layout: layout, metrics: metrics, config: config)
+            // The clicked entry stays marked while the pointer explores other entries.
+            if let selected = hover.selectedItemID, selected != hover.hoveredItemID {
+                EventHighlight(itemID: selected, layout: layout, metrics: metrics, config: config)
+            }
+            if let hovered = hover.hoveredItemID {
+                EventHighlight(itemID: hovered, layout: layout, metrics: metrics, config: config)
             }
             if let key = hover.shown {
                 PreviewPlacement(
