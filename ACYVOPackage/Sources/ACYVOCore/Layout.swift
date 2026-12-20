@@ -45,11 +45,9 @@ public struct DayEntry: Identifiable, Hashable, Sendable {
 /// A title drawn inside a day cell.
 public struct CellLabel: Identifiable, Hashable, Sendable {
     public enum Kind: Sendable {
-        /// First day of an event that runs over several days: filled pill.
+        /// First day of an event that runs over several days. Its bar is the stripe in its lane.
         case multiDayStart
-        /// A multi-day event repeated at the top of a month column: plain coloured text.
-        case multiDayContinued
-        /// A single-day entry; drawn by its `style` (all-day pill, dot or circle).
+        /// A single-day entry; drawn by its `style` (short bar, dot or circle).
         case entry
     }
 
@@ -69,10 +67,9 @@ public struct CellPresentation: Hashable, Sendable {
     /// Multi-day events in lanes beyond the ones drawn.
     public let hiddenLaneCount: Int
 
-    /// How many entries stay without a visible trace or title when only `shown` titles are drawn.
+    /// How many entries stay without a visible title or stripe when only `shown` titles are drawn.
     public func hiddenCount(showing shown: Int) -> Int {
-        let untitled = labelCandidates.dropFirst(max(0, shown)).filter { $0.kind != .multiDayContinued }.count
-        return hiddenLaneCount + untitled
+        hiddenLaneCount + max(0, labelCandidates.count - max(0, shown))
     }
 }
 
@@ -169,8 +166,9 @@ public struct DayCell: Identifiable, Sendable {
             }
         }
 
-        // Titles, most important first: events starting today, then single-day entries,
-        // then (only at the top of a month) events that are already running.
+        // Titles, most important first: events starting today, then single-day entries.
+        // An event that is already running gets no title again, not even at the top of a month:
+        // its stripe simply continues.
         var candidates: [CellLabel] = []
         // Starting events are listed from the rightmost lane inwards, so the first title sits
         // next to the stripe it belongs to.
@@ -179,11 +177,6 @@ public struct DayCell: Identifiable, Sendable {
         }
         for entry in singles {
             candidates.append(CellLabel(kind: .entry, entry: entry))
-        }
-        if key.day == 1 {
-            for entry in shownMulti where !entry.isFirstDay {
-                candidates.append(CellLabel(kind: .multiDayContinued, entry: entry))
-            }
         }
 
         return CellPresentation(

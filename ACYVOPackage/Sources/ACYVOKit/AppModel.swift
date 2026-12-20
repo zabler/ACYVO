@@ -2,63 +2,125 @@ import Foundation
 import SwiftUI
 import ACYVOCore
 
-/// Which day the pointer is over and which day's preview is pinned open.
+/// Pointer state for the grid: which day's preview is open and which entry is emphasised.
 /// Kept apart from `AppModel` so moving the mouse does not redraw the whole grid.
+///
+/// The preview behaves like a menu: it opens for the day under the pointer, stays open while the
+/// pointer is inside it, and closes when the pointer leaves both the day and the preview.
 @MainActor
 final class HoverState: ObservableObject {
-    /// Day under the pointer.
-    @Published var hovered: DayKey? {
-        didSet { scheduleReleaseIfPointerLeft() }
-    }
-    /// Day whose preview was pinned open by a click.
-    @Published var pinned: DayKey? {
-        didSet {
-            if pinned == nil {
-                releaseTask?.cancel()
-                if pointerInPanel {
-                    // The panel disappears under the pointer without reporting that the pointer left it.
-                    pointerInPanel = false
-                    hoveredItemID = nil
-                }
-            }
-        }
-    }
-    /// The entry that was clicked directly; highlighted in the pinned preview and in the grid.
+    /// Day whose preview is currently shown.
+    @Published private(set) var shown: DayKey?
+    /// The entry that was clicked; its stripe stays highlighted until another click or Esc.
     @Published var selectedItemID: String?
     /// The entry under the pointer; its stripe is highlighted along its whole length.
     @Published var hoveredItemID: String?
-    /// True while the pointer is inside the pinned preview panel.
-    @Published var pointerInPanel = false {
-        didSet { scheduleReleaseIfPointerLeft() }
-    }
 
-    private var releaseTask: Task<Void, Never>?
+    /// Day cell under the pointer, if any.
+    private var hovered: DayKey?
+    private var hoveredHasEntries = false
+    private var shownHasPanel = false
+    private var pointerInPanel = false
+    private var pending: Task<Void, Never>?
 
-    /// The entry to emphasise: the one under the pointer, else the clicked one while its preview is pinned.
+    // The last two pointer positions, to tell sideways movement (towards the preview) from
+    // movement up or down the column (on to the next day).
+    private var lastPoint: CGPoint?
+    private var lastTime: TimeInterval = 0
+    private var previousPoint: CGPoint?
+    private var previousTime: TimeInterval = 0
+
+    /// How long the pointer may be outside both day and preview before the preview closes.
+    private static let closeDelay: UInt64 = 300_000_000
+    /// How long a preview holds on while the pointer crosses other days on its way into it.
+    private static let aimDelay: UInt64 = 350_000_000
+
+    /// The entry to emphasise: the one under the pointer, else the clicked one.
     var emphasisedItemID: String? {
-        hoveredItemID ?? (pinned != nil ? selectedItemID : nil)
+        hoveredItemID ?? selectedItemID
     }
 
-    func unpin() {
-        pinned = nil
-        selectedItemID = nil
+    func track(_ point: CGPoint) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastTime > 0.03 else { return }
+        previousPoint = lastPoint
+        previousTime = lastTime
+        lastPoint = point
+        lastTime = now
     }
 
-    private var pointerLeftPin: Bool {
-        guard let pinned else { return false }
-        return !pointerInPanel && hovered != pinned
+    private var movingSideways: Bool {
+        guard let from = previousPoint, let to = lastPoint, lastTime - previousTime < 0.3 else { return false }
+        let dx = abs(to.x - from.x)
+        let dy = abs(to.y - from.y)
+        return dx > 1 && dx >= dy * 0.6
     }
 
-    /// A pinned preview lets go by itself shortly after the pointer has left both its day and its panel,
-    /// so there is no need to press Esc before hovering elsewhere.
-    private func scheduleReleaseIfPointerLeft() {
-        releaseTask?.cancel()
-        guard pointerLeftPin else { return }
-        releaseTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 450_000_000)
+    func cellHover(_ key: DayKey, inside: Bool, hasEntries: Bool) {
+        if inside {
+            hovered = key
+            hoveredHasEntries = hasEntries
+        } else if hovered == key {
+            hovered = nil
+        } else {
+            return
+        }
+        update()
+    }
+
+    func panelHover(_ inside: Bool) {
+        guard pointerInPanel != inside else { return }
+        pointerInPanel = inside
+        update()
+    }
+
+    /// Closes the preview at once (Esc).
+    func dismiss() {
+        pending?.cancel()
+        show(nil)
+    }
+
+    private func show(_ key: DayKey?) {
+        if shown != key {
+            if pointerInPanel {
+                // The old panel disappears under the pointer without reporting that the pointer left it.
+                pointerInPanel = false
+                hoveredItemID = nil
+            }
+            shown = key
+        }
+        shownHasPanel = key != nil && key == hovered && hoveredHasEntries
+    }
+
+    private func update() {
+        pending?.cancel()
+        if pointerInPanel { return }
+
+        guard let target = hovered else {
+            // Over neither a day nor the preview: give the pointer a moment to arrive in the preview.
+            guard shown != nil else { return }
+            pending = Task { [weak self] in
+                try? await Task.sleep(nanoseconds: HoverState.closeDelay)
+                guard !Task.isCancelled, let self else { return }
+                if !self.pointerInPanel && self.hovered == nil {
+                    self.show(nil)
+                }
+            }
+            return
+        }
+
+        if shown == nil || shown == target || !shownHasPanel || !movingSideways {
+            show(target)
+            return
+        }
+
+        // A preview is open and the pointer moves sideways across another day: it is probably on its
+        // way into the preview, so hold on briefly before switching.
+        pending = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: HoverState.aimDelay)
             guard !Task.isCancelled, let self else { return }
-            if self.pointerLeftPin {
-                self.unpin()
+            if !self.pointerInPanel, let current = self.hovered {
+                self.show(current)
             }
         }
     }

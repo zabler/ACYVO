@@ -332,7 +332,7 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(p.labelCandidates.map { $0.entry.item.id }, ["y", "x"])
     }
 
-    func testTitleRepeatsAtTopOfMonthAndClipsAtGridEdge() {
+    func testTitleOnlyOnFirstDayEvenAcrossMonths() {
         let cal = berlin()
         let over = allDay(cal, "o", "Reise", from: (2027, 1, 30), to: (2027, 2, 3))
         let newYear = allDay(cal, "n", "Winterferien", from: (2026, 12, 29), to: (2027, 1, 3))
@@ -340,19 +340,24 @@ final class LayoutTests: XCTestCase {
         func kinds(_ month: Int, _ day: Int) -> [CellLabel.Kind] {
             layout.cell(for: DayKey(year: 2027, month: month, day: day))!.presentation().labelCandidates.map { $0.kind }
         }
+        func lanes(_ month: Int, _ day: Int) -> [String?] {
+            layout.cell(for: DayKey(year: 2027, month: month, day: day))!.presentation().lanes.map { $0?.item.id }
+        }
 
         XCTAssertEqual(kinds(1, 30), [.multiDayStart])
         XCTAssertEqual(kinds(1, 31), [])
-        XCTAssertEqual(kinds(2, 1), [.multiDayContinued])
-        XCTAssertEqual(kinds(2, 2), [])
-        XCTAssertTrue(layout.cell(for: DayKey(year: 2027, month: 2, day: 4))!.entries.isEmpty)
-        // A repeated title that does not fit is not counted as hidden: the stripe is still there.
+        // At the top of the next month only the stripe continues; the title is not repeated.
+        XCTAssertEqual(kinds(2, 1), [])
+        XCTAssertEqual(lanes(2, 1), ["o"])
         XCTAssertEqual(layout.cell(for: DayKey(year: 2027, month: 2, day: 1))!.presentation().hiddenCount(showing: 0), 0)
+        XCTAssertTrue(layout.cell(for: DayKey(year: 2027, month: 2, day: 4))!.entries.isEmpty)
 
+        // An event that started before the grid begins is clipped and shows only its stripe.
         let jan1 = layout.cell(for: DayKey(year: 2027, month: 1, day: 1))!
         XCTAssertEqual(jan1.entries.count, 1)
         XCTAssertFalse(jan1.entries[0].isFirstDay)
-        XCTAssertEqual(kinds(1, 1), [.multiDayContinued])
+        XCTAssertEqual(kinds(1, 1), [])
+        XCTAssertEqual(lanes(1, 1), ["n"])
         XCTAssertTrue(layout.cell(for: DayKey(year: 2027, month: 1, day: 4))!.entries.isEmpty)
     }
 

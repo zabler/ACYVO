@@ -87,22 +87,18 @@ jobs:
           warns "hover sweep"
           /tmp/mouse move 563 368 || echo "mouse move failed"
           shot 22-hover
-          /tmp/mouse click 563 368 || echo "mouse click failed"
-          /tmp/mouse move 700 600 || true
-          shot 23-clicked-entry
-          /tmp/mouse click 330 407 || true
-          /tmp/mouse move 700 600 || true
-          shot 23b-clicked-empty-day
+          /tmp/mouse move 700 385 || true
+          shot 23a-pointer-inside-preview
           /tmp/mouse move 760 150 || true
-          shot 23c-pin-released-by-moving-away
+          shot 23b-left-preview
           /tmp/mouse move 897 300 || true
-          shot 23d-stripe-hover
-          /tmp/mouse move 563 368 || true
-          shot 23e-title-hover
-          /tmp/mouse click 330 520 || true
+          shot 23c-stripe-hover
+          /tmp/mouse click 897 300 || true
+          /tmp/mouse move 330 520 || true
+          shot 23d-clicked-stripe-stays-marked
           keys 'key code 53'
-          shot 23f-after-escape
-          warns "clicks, hover highlight and Esc"
+          shot 23e-after-escape
+          warns "preview, highlight and Esc"
           keys 'keystroke "f" using command down'
           sleep 1.5
           keys 'keystroke "kino"'

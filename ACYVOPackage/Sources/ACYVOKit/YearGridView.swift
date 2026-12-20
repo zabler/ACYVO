@@ -69,11 +69,16 @@ struct YearGridView: View {
         GeometryReader { geometry in
             let metrics = GridMetrics(size: geometry.size, columns: layout.columns.count)
             gridBody(metrics)
+                .onContinuousHover { phase in
+                    if case .active(let point) = phase {
+                        hover?.track(point)
+                    }
+                }
                 .overlay(alignment: .topLeading) {
                     if let hover {
                         LivePreviewOverlay(hover: hover, layout: layout, metrics: metrics, config: config, onOpenItem: onOpenItem)
                     } else if let staticPreview {
-                        PreviewPlacement(day: staticPreview, pinned: false, layout: layout, metrics: metrics, config: config, onOpenItem: onOpenItem)
+                        PreviewPlacement(day: staticPreview, interactive: false, layout: layout, metrics: metrics, config: config, onOpenItem: onOpenItem)
                     }
                 }
         }
@@ -196,21 +201,14 @@ struct DayCellView: View {
         }
         .contentShape(Rectangle())
         .onHover { inside in
-            guard let hover else { return }
-            if inside {
-                hover.hovered = cell.key
-            } else if hover.hovered == cell.key {
-                hover.hovered = nil
-            }
+            hover?.cellHover(cell.key, inside: inside, hasEntries: !cell.entries.isEmpty)
         }
         .onTapGesture(count: 2) {
             onOpenDay(cell.key)
         }
         .onTapGesture {
-            guard let hover else { return }
-            let wasPinnedHere = hover.pinned == cell.key && hover.selectedItemID == nil
-            hover.selectedItemID = nil
-            hover.pinned = wasPinnedHere ? nil : cell.key
+            // A click on the free part of a day clears the marked entry.
+            hover?.selectedItemID = nil
         }
     }
 
@@ -250,15 +248,10 @@ struct DayCellView: View {
 
     // MARK: Clicking an entry
 
-    /// Click on an entry: pin the day's preview with that entry highlighted. Click again to close.
+    /// Click on an entry: mark it, so its stripe stays highlighted. Click again to clear.
     private func select(_ entry: DayEntry) {
         guard let hover else { return }
-        if hover.pinned == cell.key && hover.selectedItemID == entry.item.id {
-            hover.unpin()
-        } else {
-            hover.selectedItemID = entry.item.id
-            hover.pinned = cell.key
-        }
+        hover.selectedItemID = hover.selectedItemID == entry.item.id ? nil : entry.item.id
     }
 
     // MARK: Pieces
@@ -335,55 +328,46 @@ struct DayCellView: View {
     private func labelView(_ label: CellLabel) -> some View {
         switch label.kind {
         case .multiDayStart:
-            pill(label.entry)
-        case .multiDayContinued:
-            continuedTitle(label.entry)
+            // The bar of a multi-day event is its stripe in the lane; here only the title is added.
+            coloredTitle(label.entry)
+                .contentShape(Rectangle())
+                .onHover { inside in hoverEntry(label.entry, inside) }
+                .onTapGesture(count: 2) { onOpenItem(label.entry.item) }
+                .onTapGesture { select(label.entry) }
         case .entry:
             if label.entry.style == .bar {
-                pill(label.entry)
+                allDayView(label.entry)
             } else {
                 itemView(label.entry)
             }
         }
     }
 
-    /// Filled pill with the title: all-day events and the first day of multi-day events.
-    /// It stretches, so it uses the whole cell when nothing else is in it.
-    private func pill(_ entry: DayEntry) -> some View {
-        let color = config.color(for: entry.item)
-        let fill = Color(rgb: EventPalette.fill(for: color, dark: config.dark))
-        let textColor = Color(rgb: EventPalette.text(for: color, dark: config.dark))
-        return RoundedRectangle(cornerRadius: 3)
-            .fill(fill)
-            .overlay(alignment: .leading) {
-                Text(entry.item.title)
-                    .font(.system(size: metrics.fontSize, weight: .medium))
-                    .foregroundStyle(textColor)
-                    .lineLimit(1)
-                    .padding(.horizontal, 4)
-            }
-            .clipped()
-            .padding(.vertical, verticalInset)
-            .frame(maxWidth: .infinity)
-            .opacity(config.isMatch(entry.item) ? 1 : 0.16)
-            .contentShape(Rectangle())
-            .onHover { inside in hoverEntry(entry, inside) }
-            .onTapGesture(count: 2) { onOpenItem(entry.item) }
-            .onTapGesture { select(entry) }
-    }
-
-    /// Title of a running multi-day event, repeated at the top of a month. No pill: it did not start here.
-    private func continuedTitle(_ entry: DayEntry) -> some View {
+    /// Title in the calendar's colour: used for everything that lasts the whole day.
+    private func coloredTitle(_ entry: DayEntry) -> some View {
         let color = Color(rgb: EventPalette.label(for: config.color(for: entry.item), dark: config.dark))
         return Text(entry.item.title)
             .font(.system(size: metrics.fontSize, weight: .medium))
             .foregroundStyle(color)
             .lineLimit(1)
             .opacity(config.isMatch(entry.item) ? 1 : 0.16)
-            .contentShape(Rectangle())
-            .onHover { inside in hoverEntry(entry, inside) }
-            .onTapGesture(count: 2) { onOpenItem(entry.item) }
-            .onTapGesture { select(entry) }
+    }
+
+    /// Single all-day event: a short vertical bar, one row high, plus the title in the same colour.
+    private func allDayView(_ entry: DayEntry) -> some View {
+        let color = Color(rgb: EventPalette.marker(for: config.color(for: entry.item), dark: config.dark))
+        return HStack(spacing: 3) {
+            Capsule()
+                .fill(color)
+                .frame(width: GridMetrics.stripeWidth)
+                .padding(.vertical, verticalInset)
+                .opacity(config.isMatch(entry.item) ? 1 : 0.16)
+            coloredTitle(entry)
+        }
+        .contentShape(Rectangle())
+        .onHover { inside in hoverEntry(entry, inside) }
+        .onTapGesture(count: 2) { onOpenItem(entry.item) }
+        .onTapGesture { select(entry) }
     }
 
     private func itemView(_ entry: DayEntry) -> some View {
@@ -415,7 +399,7 @@ struct DayCellView: View {
 
 // MARK: - Preview
 
-/// Follows the pointer: highlights the entry under it and shows the preview for the hovered or pinned day.
+/// Follows the pointer: highlights the entry under it and shows the preview for the day it is on.
 struct LivePreviewOverlay: View {
     @ObservedObject var hover: HoverState
     let layout: YearLayout
@@ -429,16 +413,16 @@ struct LivePreviewOverlay: View {
             if let emphasised {
                 EventHighlight(itemID: emphasised, layout: layout, metrics: metrics, config: config)
             }
-            if let key = hover.pinned ?? hover.hovered {
+            if let key = hover.shown {
                 PreviewPlacement(
                     day: key,
-                    pinned: hover.pinned != nil,
+                    interactive: true,
                     selectedItemID: emphasised,
                     layout: layout,
                     metrics: metrics,
                     config: config,
                     onOpenItem: onOpenItem,
-                    onPanelHover: { inside in hover.pointerInPanel = inside },
+                    onPanelHover: { inside in hover.panelHover(inside) },
                     onRowHover: { id in hover.hoveredItemID = id }
                 )
             }
@@ -516,10 +500,14 @@ struct EventHighlight: View {
     }
 }
 
-/// Draws the highlight ring around a day and places its preview panel next to it.
+/// Draws the highlight ring around a day and places its preview panel beside it.
+///
+/// The panel sits flush against the day's right edge (left edge in the last columns), so the pointer
+/// can move sideways straight into it while moving up or down the column stays free.
 struct PreviewPlacement: View {
     let day: DayKey
-    let pinned: Bool
+    /// True on screen: the panel reacts to the pointer and its rows can be clicked.
+    let interactive: Bool
     var selectedItemID: String?
     let layout: YearLayout
     let metrics: GridMetrics
@@ -529,13 +517,17 @@ struct PreviewPlacement: View {
     var onRowHover: (String?) -> Void = { _ in }
 
     static let panelWidth: CGFloat = 270
+    /// How far the panel reaches above (or below) the day's row.
+    static let verticalLead: CGFloat = 8
 
     var body: some View {
         if let column = layout.columnIndex(for: day), let cell = layout.cell(for: day) {
             let rect = metrics.cellRect(column: column, day: day.day)
-            let x = min(max(0, rect.minX), max(0, metrics.size.width - PreviewPlacement.panelWidth - 4))
-            let above = day.day > 18
-            let showPanel = pinned || !cell.entries.isEmpty
+            let fitsRight = rect.maxX + PreviewPlacement.panelWidth <= metrics.size.width
+            let x = fitsRight ? rect.maxX - 1 : max(0, rect.minX - PreviewPlacement.panelWidth + 1)
+            // In the lower part of the grid the panel grows upwards from the day's row.
+            let growsUp = day.day > 16
+            let showPanel = !cell.entries.isEmpty
 
             Color.clear
                 .frame(width: metrics.size.width, height: metrics.size.height)
@@ -548,23 +540,36 @@ struct PreviewPlacement: View {
                         .allowsHitTesting(false)
                 }
                 .overlay(alignment: .topLeading) {
-                    if showPanel && above {
+                    if showPanel && growsUp {
                         VStack(spacing: 0) {
                             Spacer(minLength: 0)
-                            DayPreviewPanel(cell: cell, config: config, interactive: pinned, selectedItemID: selectedItemID, onOpenItem: onOpenItem, onRowHover: onRowHover)
-                            .onHover { inside in onPanelHover(inside) }
+                            panel(cell)
                         }
-                        .frame(width: PreviewPlacement.panelWidth, height: max(0, rect.minY - 4), alignment: .bottom)
+                        .frame(
+                            width: PreviewPlacement.panelWidth,
+                            height: min(metrics.size.height, rect.maxY + PreviewPlacement.verticalLead),
+                            alignment: .bottom
+                        )
                         .offset(x: x, y: 0)
-                        .allowsHitTesting(pinned)
                     } else if showPanel {
-                        DayPreviewPanel(cell: cell, config: config, interactive: pinned, selectedItemID: selectedItemID, onOpenItem: onOpenItem, onRowHover: onRowHover)
-                            .onHover { inside in onPanelHover(inside) }
-                            .offset(x: x, y: rect.maxY + 4)
-                            .allowsHitTesting(pinned)
+                        panel(cell)
+                            .offset(x: x, y: max(0, rect.minY - PreviewPlacement.verticalLead))
                     }
                 }
         }
+    }
+
+    private func panel(_ cell: DayCell) -> some View {
+        DayPreviewPanel(
+            cell: cell,
+            config: config,
+            interactive: interactive,
+            selectedItemID: selectedItemID,
+            onOpenItem: onOpenItem,
+            onRowHover: onRowHover
+        )
+        .onHover { inside in onPanelHover(inside) }
+        .allowsHitTesting(interactive)
     }
 }
 
