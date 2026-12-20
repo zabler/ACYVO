@@ -343,15 +343,23 @@ final class LayoutTests: XCTestCase {
         XCTAssertTrue(next.labelCandidates.isEmpty)
     }
 
-    func testEventsStartingTogetherListNearestStripeFirst() {
+    func testLongerMultiDayEventComesFirst() {
         let cal = berlin()
         let long = allDay(cal, "long", "Lang", from: (2027, 5, 1), to: (2027, 5, 20))
-        let x = allDay(cal, "x", "Anna", from: (2027, 5, 10), to: (2027, 5, 14))
-        let y = allDay(cal, "y", "Berta", from: (2027, 5, 10), to: (2027, 5, 12))
-        let layout = YearLayout.build(start: YearMonth(year: 2027, month: 1), items: [long, x, y], today: day0, calendar: cal)
-        let p = layout.cell(for: DayKey(year: 2027, month: 5, day: 10))!.presentation()
-        XCTAssertEqual(p.lanes.map { $0?.item.id }, ["long", "x", "y"])
-        XCTAssertEqual(p.labelCandidates.map { $0.entry.item.id }, ["y", "x"])
+        let short = allDay(cal, "short", "Kurz", from: (2027, 5, 10), to: (2027, 5, 11))
+        let medium = allDay(cal, "medium", "Mittel", from: (2027, 5, 10), to: (2027, 5, 12))
+        let longest = allDay(cal, "longest", "Am längsten", from: (2027, 5, 10), to: (2027, 5, 18))
+        let oneDay = allDay(cal, "day", "Tag", from: (2027, 5, 10), to: (2027, 5, 10))
+        let layout = YearLayout.build(start: YearMonth(year: 2027, month: 1), items: [short, oneDay, medium, long, longest], today: day0, calendar: cal)
+        let cell = layout.cell(for: DayKey(year: 2027, month: 5, day: 10))!
+        XCTAssertEqual(cell.entries.first { $0.item.id == "longest" }?.lengthInDays, 9)
+        XCTAssertEqual(cell.entries.first { $0.item.id == "day" }?.lengthInDays, 1)
+
+        // Lanes: the longer an event starting that day, the further left.
+        let p = cell.presentation()
+        XCTAssertEqual(p.lanes.map { $0?.item.id }, ["long", "longest", "medium", "short", "day"])
+        // Titles: longest multi-day first, single-day events after all multi-day ones.
+        XCTAssertEqual(p.labelCandidates.map { $0.entry.item.id }, ["longest", "medium", "short", "day"])
     }
 
     func testTitleOnlyOnFirstDayEvenAcrossMonths() {

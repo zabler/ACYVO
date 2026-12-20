@@ -31,6 +31,8 @@ public struct DayEntry: Identifiable, Hashable, Sendable {
     public var isMultiDay: Bool { spanStart != spanEnd }
     public var isFirstDay: Bool { day == spanStart }
     public var isLastDay: Bool { day == spanEnd }
+    /// Number of days the item covers, 1 for a single day.
+    public var lengthInDays: Int { spanEnd.ordinal - spanStart.ordinal + 1 }
 
     public static func == (a: DayEntry, b: DayEntry) -> Bool {
         a.item == b.item && a.day == b.day && a.lane == b.lane
@@ -174,14 +176,15 @@ public struct DayCell: Identifiable, Sendable {
         // Titles in order of importance: multi-day events, single all-day events, timed events,
         // reminders. An all-day event gets its title on its first day only; after that, and across
         // a month boundary, just its stripe continues.
-        // Within each group, events are listed from the rightmost lane inwards, so the first title
-        // sits next to the stripe it belongs to.
+        // Among multi-day events the longest comes first; equally long ones go by lane.
         var candidates: [CellLabel] = []
-        let starting = bars.filter { $0.isFirstDay }.sorted { ($0.lane ?? 0) > ($1.lane ?? 0) }
-        for entry in starting where entry.isMultiDay {
-            candidates.append(CellLabel(kind: .allDay, entry: entry))
+        let starting = bars.filter { $0.isFirstDay }
+        let multiDay = starting.filter { $0.isMultiDay }.sorted { a, b in
+            if a.lengthInDays != b.lengthInDays { return a.lengthInDays > b.lengthInDays }
+            return (a.lane ?? 0) < (b.lane ?? 0)
         }
-        for entry in starting where !entry.isMultiDay {
+        let singleDay = starting.filter { !$0.isMultiDay }.sorted { ($0.lane ?? 0) < ($1.lane ?? 0) }
+        for entry in multiDay + singleDay {
             candidates.append(CellLabel(kind: .allDay, entry: entry))
         }
         for entry in others {
