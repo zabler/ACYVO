@@ -8,9 +8,9 @@ ACYVO only reads. It never creates, changes or deletes events or reminders; edit
 
 - **Year grid:** twelve month columns, 31 day rows, weekends shaded, today outlined.
 - **Live data:** events and reminders come straight from the system calendar store (iCloud, Exchange, Google, subscriptions) in their calendar colours, and update when something changes.
-- **Three kinds of entries:** all-day and multi-day events are filled bars, timed events are a dot with the title, reminders with a due date are an open circle.
-- **Busy days:** up to two titles per day (three on wide windows), the rest as "+n". Multi-day bars keep a fixed lane for their whole length.
-- **Preview:** hover a day to see everything on it; click to pin the preview, then click an entry to open it. Double-click a day to open it in Apple Calendar.
+- **Four kinds of entries:** all-day events are filled pills, timed events are a dot with the title, reminders with a due date are an open circle. Events that run over several days are thin stripes in fixed lanes down the column, with the title as a pill on the first day and repeated at the top of each month.
+- **Busy days:** each day shows as many titles as fit readably (usually one or two, up to three on wide windows) and "+n" for the rest. Up to four multi-day stripes are drawn side by side.
+- **Preview:** hover a day to see everything on it. Click a day or an entry to pin the preview; a clicked entry is highlighted. Double-click an entry to open it in Apple Calendar or Reminders, or double-click the free part of a day to open that day.
 - **Calendar filter:** show or hide calendars and reminder lists in the sidebar. Save selections as calendar sets.
 - **Search:** type in the search field to highlight matching titles and locations and fade everything else.
 - **All-day only:** hides timed events and reminders, leaving trips, holidays and deadlines.
@@ -58,7 +58,7 @@ Signing is set to "Sign to Run Locally", which needs no Apple account. With it, 
 - Opening a specific day or entry in Apple Calendar relies on URL schemes that Apple does not document. If macOS does not accept them, ACYVO opens Calendar without jumping to the date.
 - Which calendars are ticked in Apple Calendar is not available to other apps, so ACYVO keeps its own selection.
 - Only incomplete reminders with a due date are shown.
-- A timed event counts as a multi-day bar only if it lasts 24 hours or longer; a party that runs past midnight stays on its start day.
+- A timed event counts as a multi-day event only if it lasts 24 hours or longer; a party that runs past midnight stays on its start day.
 - Dates use the Gregorian calendar.
 - There is no app icon yet.
 
@@ -94,7 +94,7 @@ Launch the app with made-up data instead of your calendars by adding the launch 
 ### CI
 
 - `Core tests` runs the unit tests on Linux on every push that touches the package.
-- `macOS build` builds the package, renders snapshots and, in `full` mode, builds the app with Xcode and launches it with sample data. macOS runners are costly in private repositories, so it runs only when `.ci/mac-trigger` changes. The first line of that file is `snapshot` or `full`.
+- `macOS build` builds the package, renders snapshots and, in `full` mode, builds the app with Xcode, launches it with sample data, operates it with real pointer and key events and counts SwiftUI runtime warnings. macOS runners are costly in private repositories, so it runs only when `.ci/mac-trigger` changes. The first line of that file is `snapshot` or `full`.
 - Results are attached to the run and also pushed to a throwaway `ci-results` branch that is overwritten each time.
 
 ## Licence
