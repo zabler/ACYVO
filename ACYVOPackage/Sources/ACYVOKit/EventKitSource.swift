@@ -132,35 +132,82 @@ public final class EventKitSource: CalendarSource {
 }
 
 /// Opens an entry or a day in Apple's Calendar or Reminders app.
+///
+/// Jumping to a date uses Calendar's own scripting command "view calendar at", the documented way
+/// on macOS. It only makes Calendar show a date; it reads and changes nothing.
 @MainActor
 enum ExternalOpener {
-    static func open(item: CalendarItem) {
-        guard let id = item.externalID else {
-            openCalendarApp()
-            return
-        }
-        let text = item.kind == .reminder
-            ? "x-apple-reminderkit://REMCDReminder/" + id
-            : "ical://ekevent/" + id + "?method=show&options=more"
-        if let url = URL(string: text), NSWorkspace.shared.urlForApplication(toOpen: url) != nil {
-            NSWorkspace.shared.open(url)
-        } else {
-            openCalendarApp()
+    private static var explainedPermission = false
+
+    /// AppleScript that makes Calendar show the given day in whatever view it is in.
+    static func calendarScript(for day: DayKey) -> String {
+        // The day is set to 1 first so that changing year and month can never overflow.
+        """
+        tell application "Calendar"
+            activate
+            set theDate to current date
+            set day of theDate to 1
+            set year of theDate to \(day.year)
+            set month of theDate to \(day.month)
+            set day of theDate to \(day.day)
+            set time of theDate to 43200
+            view calendar at theDate
+        end tell
+        """
+    }
+
+    /// Asks Calendar to show the day. Returns the AppleScript error number on failure, `nil` on success.
+    private static func showInCalendar(_ day: DayKey) -> Int? {
+        guard let script = NSAppleScript(source: calendarScript(for: day)) else { return -1 }
+        var error: NSDictionary?
+        script.executeAndReturnError(&error)
+        guard let error else { return nil }
+        return (error[NSAppleScript.errorNumber] as? Int) ?? -1
+    }
+
+    /// Jumps to a day in Calendar. If macOS does not let ACYVO talk to Calendar, opens Calendar
+    /// without jumping and explains once how to allow it.
+    static func open(day: DayKey) {
+        guard let failure = showInCalendar(day) else { return }
+        openCalendarApp()
+        // -1743: the user declined "ACYVO wants to control Calendar".
+        if failure == -1743 && !explainedPermission {
+            explainedPermission = true
+            let alert = NSAlert()
+            alert.messageText = L.t("ACYVO may not control Calendar", "ACYVO darf Kalender nicht steuern")
+            alert.informativeText = L.t(
+                "To jump to a day, allow ACYVO under System Settings › Privacy & Security › Automation.",
+                "Damit der Sprung zu einem Tag klappt, erlaube ACYVO unter Systemeinstellungen › Datenschutz & Sicherheit › Automation."
+            )
+            alert.addButton(withTitle: L.t("Open System Settings", "Systemeinstellungen öffnen"))
+            alert.addButton(withTitle: L.t("Cancel", "Abbrechen"))
+            if alert.runModal() == .alertFirstButtonReturn,
+               let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") {
+                NSWorkspace.shared.open(url)
+            }
         }
     }
 
-    /// Jumps to a day. Falls back to the day's first event, then to simply opening Calendar.
-    static func open(day: DayKey, calendar: Calendar, firstEvent: CalendarItem?) {
-        let seconds = Int(calendar.startDate(of: day).timeIntervalSinceReferenceDate)
-        if let url = URL(string: "calshow:" + String(seconds)), NSWorkspace.shared.urlForApplication(toOpen: url) != nil {
+    /// Opens an entry. Events: Calendar first jumps to the event's day, then is asked to show the
+    /// event itself. Reminders open in the Reminders app.
+    static func open(item: CalendarItem, calendar: Calendar) {
+        if item.kind == .reminder {
+            if let id = item.externalID,
+               let url = URL(string: "x-apple-reminderkit://REMCDReminder/" + id),
+               NSWorkspace.shared.urlForApplication(toOpen: url) != nil {
+                NSWorkspace.shared.open(url)
+            } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.reminders") {
+                NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+            }
+            return
+        }
+        open(day: calendar.dayKey(for: item.start))
+        // Not documented by Apple; where it works, Calendar also selects the event.
+        if let id = item.externalID,
+           let url = URL(string: "ical://ekevent/" + id + "?method=show&options=more"),
+           NSWorkspace.shared.urlForApplication(toOpen: url) != nil {
             NSWorkspace.shared.open(url)
-            return
         }
-        if let firstEvent, firstEvent.kind != .reminder {
-            open(item: firstEvent)
-            return
-        }
-        openCalendarApp()
     }
 
     static func openCalendarApp() {

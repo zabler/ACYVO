@@ -528,11 +528,10 @@ public final class AppModel: ObservableObject {
     // MARK: Opening in Apple's apps
 
     func open(item: CalendarItem) {
-        ExternalOpener.open(item: item)
+        ExternalOpener.open(item: item, calendar: calendar)
     }
 
     func open(day: DayKey) {
-        let firstEvent = layout.cell(for: day)?.entries.first { $0.item.kind != .reminder }?.item
-        ExternalOpener.open(day: day, calendar: calendar, firstEvent: firstEvent)
+        ExternalOpener.open(day: day)
     }
 }

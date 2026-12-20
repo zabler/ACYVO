@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 
 // CI helper: moves the pointer on screen and optionally clicks.
-// Usage: mouse move|click <x> <y>
+// Usage: mouse move|click|double <x> <y>
 //        mouse path <x1> <y1> <x2> <y2> <milliseconds>   (straight line, like a hand moving)
 let arguments = CommandLine.arguments
 
@@ -43,4 +43,16 @@ if arguments[1] == "click" {
     post(.leftMouseDown, at: target)
     usleep(80_000)
     post(.leftMouseUp, at: target)
+}
+if arguments[1] == "double" {
+    usleep(150_000)
+    for clickState in [Int64(1), Int64(2)] {
+        for type in [CGEventType.leftMouseDown, CGEventType.leftMouseUp] {
+            guard let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: target, mouseButton: .left) else { continue }
+            event.setIntegerValueField(.mouseEventClickState, value: clickState)
+            event.post(tap: .cghidEventTap)
+            usleep(40_000)
+        }
+        usleep(60_000)
+    }
 }

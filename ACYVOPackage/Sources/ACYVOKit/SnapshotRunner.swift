@@ -13,6 +13,13 @@ public enum SnapshotRunner {
         _ = NSApplication.shared
         try FileManager.default.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
 
+        // Check that the "show this day in Calendar" script is valid AppleScript on this system.
+        if let script = NSAppleScript(source: ExternalOpener.calendarScript(for: DayKey(year: 2027, month: 3, day: 15))) {
+            var error: NSDictionary?
+            let compiled = script.compileAndReturnError(&error)
+            print("calendar script compiles: " + String(compiled) + (error.map { " " + String(describing: $0) } ?? ""))
+        }
+
         L.german = true
         var calendar = Calendar(identifier: .gregorian)
         let locale = Locale(identifier: "de_DE")

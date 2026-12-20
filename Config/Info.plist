@@ -10,5 +10,7 @@
 	<string>ACYVO shows your events in a year view. It only reads them and never changes anything.</string>
 	<key>NSRemindersUsageDescription</key>
 	<string>ACYVO shows reminders with a due date in the year view. It only reads them and never changes anything.</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>ACYVO asks Calendar to show the day you double-click. It does not read or change anything this way.</string>
 </dict>
 </plist>

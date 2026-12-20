@@ -70,6 +70,14 @@ jobs:
           # Counts SwiftUI's "Publishing changes from within view updates" runtime warnings so far.
           warns() { echo "runtime warnings after $1: $(grep -c 'Publishing changes' "$PWD/app-console.log" 2>/dev/null || true)"; }
           swiftc -O .ci/mouse.swift -o /tmp/mouse || echo "could not build mouse helper"
+          # The same script the app sends, run from the shell: does Calendar jump to 15 March 2027?
+          ( osascript -e 'tell application "Calendar"' -e 'activate' -e 'set theDate to current date' -e 'set day of theDate to 1' -e 'set year of theDate to 2027' -e 'set month of theDate to 3' -e 'set day of theDate to 15' -e 'set time of theDate to 43200' -e 'view calendar at theDate' -e 'end tell' > calendar-script.log 2>&1; echo "exit $?" >> calendar-script.log ) &
+          sleep 12
+          echo "calendar script from shell: $(cat calendar-script.log 2>/dev/null | tr '\n' ' ')"
+          shot 19-calendar-after-script
+          osascript -e 'tell application "Calendar" to quit' > /dev/null 2>&1 &
+          sleep 2
+          pkill -x Calendar || true
           open --env OS_ACTIVITY_DT_MODE=YES --stdout "$PWD/app-console.log" --stderr "$PWD/app-console.log" "$APP" --args -ACYVOSampleData YES -ACYVOYear 2027
           sleep 12
           if pgrep -x ACYVO > /dev/null; then echo "app is running"; else echo "app is NOT running"; fi
@@ -123,6 +131,11 @@ jobs:
           sleep 1
           /tmp/mouse click 66 216 || true
           warns "calendar toggle"
+          # Last, because macOS may ask for permission here and wait for an answer.
+          /tmp/mouse double 330 407 || true
+          sleep 8
+          shot 27-after-double-click-on-empty-day
+          warns "double-click"
           if pgrep -x ACYVO > /dev/null; then echo "app still running"; else echo "app has QUIT"; fi
           pkill -x ACYVO || true
           grep -v "linkd\|AppIntents" app-console.log | sort | uniq -c | sort -rn | head -15 || true
