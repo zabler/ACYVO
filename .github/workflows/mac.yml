@@ -1,0 +1,83 @@
+name: macOS build
+
+# macOS runners are expensive, so this only runs when .ci/mac-trigger changes.
+# First line of that file: "snapshot" (package build + rendered pictures)
+# or "full" (also tests, the Xcode app build and a launch screenshot).
+on:
+  push:
+    paths:
+      - ".ci/mac-trigger"
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versions
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Read mode
+        id: mode
+        run: echo "mode=$(head -n1 .ci/mac-trigger | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Build package
+        working-directory: ACYVOPackage
+        run: swift build 2>&1 | tee ../package-build.log
+
+      - name: Render snapshots
+        working-directory: ACYVOPackage
+        run: swift run ACYVOSnapshot ../snapshots
+
+      - name: Run tests on macOS
+        if: steps.mode.outputs.mode == 'full'
+        working-directory: ACYVOPackage
+        run: swift test 2>&1 | tail -15
+
+      - name: Build app with Xcode
+        if: steps.mode.outputs.mode == 'full'
+        run: |
+          set -o pipefail
+          xcodebuild -project ACYVO.xcodeproj -scheme ACYVO -configuration Debug \
+            -derivedDataPath build/dd -destination 'platform=macOS' build 2>&1 | tee xcodebuild.log | tail -40
+
+      - name: Inspect built app
+        if: steps.mode.outputs.mode == 'full'
+        run: |
+          APP=build/dd/Build/Products/Debug/ACYVO.app
+          ls "$APP/Contents/MacOS"
+          plutil -p "$APP/Contents/Info.plist"
+          codesign -d --entitlements - "$APP" 2>&1 | head -40
+
+      - name: Launch app with sample data and take a screenshot
+        if: steps.mode.outputs.mode == 'full'
+        run: |
+          APP=build/dd/Build/Products/Debug/ACYVO.app
+          mkdir -p snapshots
+          open "$APP" --args --sample-data --year 2027
+          sleep 12
+          if pgrep -x ACYVO > /dev/null; then echo "app is running"; else echo "app is NOT running"; fi
+          screencapture -x snapshots/20-app-window.png || echo "screencapture failed"
+          osascript -e 'tell application "System Events" to get name of every process whose background only is false' || true
+          pkill -x ACYVO || true
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | head || true
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-results
+          path: |
+            snapshots
+            package-build.log
+            xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 7
