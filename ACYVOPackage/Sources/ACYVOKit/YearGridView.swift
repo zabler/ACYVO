@@ -90,7 +90,7 @@ struct YearGridView: View {
             HStack(spacing: 0) {
                 Color.clear.frame(width: GridMetrics.dayColumnWidth)
                 ForEach(layout.columns) { column in
-                    let isCurrent = column.cells.contains { $0.isToday }
+                    let isCurrent = config.showToday && column.cells.contains { $0.isToday }
                     Text(headerTitle(column.yearMonth))
                         .font(.system(size: metrics.fontSize + 1, weight: .semibold))
                         .foregroundStyle(isCurrent ? theme.accent : theme.primaryText)
@@ -147,7 +147,8 @@ struct DayCellView: View {
     var body: some View {
         let theme = config.theme
         let presentation = cell.presentation(maxLabeled: metrics.maxLabeled, maxLanes: 2)
-        let dimmed = config.dimPast && cell.isPast
+        let hasMatch = config.matchIDs != nil && cell.entries.contains { config.isMatch($0.item) }
+        let dimmed = config.dimPast && cell.isPast && !hasMatch
         let hiddenMatch = hasHiddenMatch(presentation)
 
         HStack(spacing: 3) {
@@ -162,13 +163,10 @@ struct DayCellView: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            if !presentation.hasFlexibleSlot {
-                Spacer(minLength: 0)
-            }
         }
         .padding(.leading, 4)
         .padding(.trailing, 3)
-        .opacity(dimmed ? 0.42 : 1)
+        .opacity(dimmed ? 0.55 : 1)
         .frame(width: metrics.columnWidth, height: metrics.rowHeight, alignment: .leading)
         .background(alignment: .top) {
             if cell.isWeekStart && config.showWeekNumbers {
@@ -183,7 +181,7 @@ struct DayCellView: View {
         }
         .background(cell.isWeekend ? theme.weekendBackground : theme.background)
         .overlay {
-            if cell.isToday {
+            if cell.isToday && config.showToday {
                 Rectangle().strokeBorder(theme.today, lineWidth: 2)
             }
         }
@@ -211,15 +209,27 @@ struct DayCellView: View {
         return cell.entries.contains { ids.contains($0.item.id) && !shown.contains($0.item.id) }
     }
 
+    @ViewBuilder
     private var label: some View {
-        let showWeek = config.showWeekNumbers && cell.isWeekStart
-        let text = showWeek ? String(cell.weekOfYear) : config.formatting.weekdayShort(cell.weekday)
-        return Text(text)
-            .font(.system(size: metrics.fontSize - 1.5, weight: showWeek ? .bold : .regular).monospacedDigit())
-            .foregroundStyle(showWeek ? config.theme.primaryText : config.theme.secondaryText)
-            .lineLimit(1)
-            .fixedSize()
-            .frame(width: metrics.labelWidth, alignment: .leading)
+        if config.showWeekNumbers && cell.isWeekStart {
+            // Mondays show the week number as a small badge instead of the weekday.
+            Text(String(cell.weekOfYear))
+                .font(.system(size: metrics.fontSize - 2, weight: .semibold).monospacedDigit())
+                .foregroundStyle(config.theme.primaryText)
+                .lineLimit(1)
+                .fixedSize()
+                .padding(.horizontal, 2)
+                .frame(minWidth: metrics.labelWidth - 2)
+                .background(RoundedRectangle(cornerRadius: 3).fill(config.theme.strongLine.opacity(0.35)))
+                .frame(width: metrics.labelWidth, alignment: .leading)
+        } else {
+            Text(config.formatting.weekdayShort(cell.weekday))
+                .font(.system(size: metrics.fontSize - 1.5))
+                .foregroundStyle(config.theme.secondaryText)
+                .lineLimit(1)
+                .fixedSize()
+                .frame(width: metrics.labelWidth, alignment: .leading)
+        }
     }
 
     @ViewBuilder
@@ -291,7 +301,6 @@ struct DayCellView: View {
                 .foregroundStyle(config.theme.primaryText)
                 .lineLimit(1)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .opacity(config.isMatch(entry.item) ? 1 : 0.16)
     }
 }

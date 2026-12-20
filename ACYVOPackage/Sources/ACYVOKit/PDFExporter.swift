@@ -49,6 +49,8 @@ public enum PDFExporter {
         var printConfig = config
         printConfig.dark = false
         printConfig.matchIDs = nil
+        printConfig.dimPast = false
+        printConfig.showToday = false
         let page = PrintPage(layout: layout, config: printConfig, title: title)
             .frame(width: logicalSize.width, height: logicalSize.height)
         let renderer = ImageRenderer(content: page)

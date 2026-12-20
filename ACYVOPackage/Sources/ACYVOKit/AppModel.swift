@@ -27,6 +27,8 @@ struct GridConfig {
     var colors: [String: RGB]
     var calendarTitles: [String: String]
     var formatting: Formatting
+    /// Off for printing: a wall planner should not mark the day it was exported.
+    var showToday = true
 
     var theme: Theme { Theme(dark: dark) }
 

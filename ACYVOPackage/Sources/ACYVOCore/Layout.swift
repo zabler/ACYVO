@@ -65,8 +65,10 @@ public struct CellPresentation: Hashable, Sendable {
     public let slots: [CellSlot]
     public let hiddenCount: Int
 
-    /// True when at least one slot stretches, so no trailing filler is needed.
-    public var hasFlexibleSlot: Bool { slots.contains { !$0.isNarrow } }
+    /// True when at least one bar or free lane stretches to fill the cell.
+    public var hasFlexibleSlot: Bool {
+        slots.contains { !$0.isNarrow && ($0.kind != .item || $0.entry?.style == .bar) }
+    }
 }
 
 public struct DayCell: Identifiable, Sendable {
@@ -101,7 +103,9 @@ public struct DayCell: Identifiable, Sendable {
             }
         }
         let shownSingles = Array(singles.prefix(budget))
-        let anyLabeled = !labeledIDs.isEmpty || !shownSingles.isEmpty
+        // Bars sharing a day with other bars split the width evenly; they only shrink to a
+        // stripe when single-day entries need the room for their titles.
+        let hasSingles = !shownSingles.isEmpty
 
         var slots: [CellSlot] = []
         if let top = shownMulti.compactMap({ $0.lane }).max() {
@@ -112,7 +116,7 @@ public struct DayCell: Identifiable, Sendable {
                         kind: .bar,
                         entry: entry,
                         showsLabel: labeled,
-                        isNarrow: labeled ? false : anyLabeled,
+                        isNarrow: labeled ? false : hasSingles,
                         id: entry.id
                     ))
                 } else {
@@ -120,7 +124,7 @@ public struct DayCell: Identifiable, Sendable {
                         kind: .spacer,
                         entry: nil,
                         showsLabel: false,
-                        isNarrow: anyLabeled,
+                        isNarrow: hasSingles,
                         id: "spacer-\(lane)@" + key.description
                     ))
                 }

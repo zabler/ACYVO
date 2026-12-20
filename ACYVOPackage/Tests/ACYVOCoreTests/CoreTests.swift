@@ -251,7 +251,7 @@ final class LayoutTests: XCTestCase {
         let start = layout.cell(for: DayKey(year: 2027, month: 8, day: 10))!.presentation()
         XCTAssertEqual(start.slots.map { $0.entry?.item.id }, ["a", "b"])
         XCTAssertEqual(start.slots.map { $0.showsLabel }, [false, true])
-        XCTAssertEqual(start.slots.map { $0.isNarrow }, [true, false])
+        XCTAssertEqual(start.slots.map { $0.isNarrow }, [false, false])
         XCTAssertEqual(start.hiddenCount, 0)
 
         let both = layout.cell(for: DayKey(year: 2027, month: 8, day: 11))!.presentation()
@@ -290,6 +290,7 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(p.slots.map { $0.entry?.item.id }, ["a", "t1", "t2"])
         XCTAssertEqual(p.slots.map { $0.isNarrow }, [true, false, false])
         XCTAssertEqual(p.hiddenCount, 1)
+        XCTAssertFalse(p.hasFlexibleSlot)
 
         let one = cell.presentation(maxLabeled: 1)
         XCTAssertEqual(one.slots.map { $0.entry?.item.id }, ["a", "t1"])

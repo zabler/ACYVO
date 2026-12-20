@@ -79,8 +79,10 @@ public enum SnapshotRunner {
             to: outputDirectory.appendingPathComponent("10-export-a4.pdf"),
             paper: .a4
         )
+        var printConfig = config(dark: false, dimPast: false)
+        printConfig.showToday = false
         try png(
-            PrintPage(layout: year, config: config(dark: false, dimPast: false), title: "2027"),
+            PrintPage(layout: year, config: printConfig, title: "2027"),
             size: PDFExporter.logicalSize, name: "11-print-page", scale: 1, in: outputDirectory
         )
     }
