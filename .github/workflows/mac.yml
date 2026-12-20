@@ -64,13 +64,14 @@ jobs:
         run: |
           APP=build/dd/Build/Products/Debug/ACYVO.app
           mkdir -p snapshots
-          open "$APP" --args --sample-data --year 2027
-          sleep 12
+          open "$APP" --args --sample-data --year 2027 --self-screenshot
+          sleep 14
           if pgrep -x ACYVO > /dev/null; then echo "app is running"; else echo "app is NOT running"; fi
-          screencapture -x snapshots/20-app-window.png || echo "screencapture failed"
-          osascript -e 'tell application "System Events" to get name of every process whose background only is false' || true
+          screencapture -x snapshots/20-screen.png || echo "screencapture failed"
+          find "$HOME/Library/Containers/de.zabler.ACYVO" /private/var/folders -name 'acyvo-window*' -exec cp {} snapshots/ \; 2>/dev/null || true
+          cat snapshots/acyvo-windows.txt || echo "no window report found"
           pkill -x ACYVO || true
-          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | head || true
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i acyvo || echo "no crash reports"
 
       # Results also go to a throwaway branch (one commit, overwritten each run) so they can be fetched with git.
       - name: Push results to ci-results branch

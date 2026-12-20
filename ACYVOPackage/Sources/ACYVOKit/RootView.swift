@@ -27,6 +27,10 @@ public struct RootView: View {
         .task {
             await model.bootstrap()
             gridFocused = true
+            if DebugScreenshot.isRequested {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                DebugScreenshot.captureWindows()
+            }
         }
         .onChange(of: model.searchFocusTick) {
             searchFocused = true
