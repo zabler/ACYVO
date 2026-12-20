@@ -1,0 +1,24 @@
+name: Core tests
+
+# Fast and cheap: runs the plain-Swift logic tests on Linux.
+on:
+  push:
+    paths:
+      - "ACYVOPackage/**"
+      - ".github/workflows/core.yml"
+
+concurrency:
+  group: core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift version
+        run: swift --version
+      - name: Test core logic
+        working-directory: ACYVOPackage
+        run: swift test
