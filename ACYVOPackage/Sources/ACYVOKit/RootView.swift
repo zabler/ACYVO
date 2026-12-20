@@ -7,7 +7,6 @@ public struct RootView: View {
     @ObservedObject private var model: AppModel
     @StateObject private var hover = HoverState()
     @Environment(\.colorScheme) private var colorScheme
-    @FocusState private var searchFocused: Bool
     @FocusState private var gridFocused: Bool
 
     public init(model: AppModel) {
@@ -28,8 +27,9 @@ public struct RootView: View {
             await model.bootstrap()
             gridFocused = true
         }
+        .searchable(text: $model.searchText, placement: .toolbar, prompt: Text(L.t("Search", "Suchen")))
         .onChange(of: model.searchFocusTick) {
-            searchFocused = true
+            SearchFocus.focusSearchField()
         }
     }
 
@@ -147,14 +147,31 @@ public struct RootView: View {
             } label: {
                 Label(L.t("Options", "Optionen"), systemImage: "ellipsis.circle")
             }
-
-            TextField(L.t("Search", "Suchen"), text: $model.searchText)
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 170)
-                .focused($searchFocused)
-                .onSubmit { gridFocused = true }
-                .help(L.t("Search titles and locations (⌘F)", "Titel und Orte durchsuchen (⌘F)"))
         }
+    }
+}
+
+/// Puts the cursor into the toolbar's search field (⌘F).
+/// SwiftUI cannot move focus into a toolbar on macOS 14, so this asks AppKit directly.
+@MainActor
+enum SearchFocus {
+    static func focusSearchField() {
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first,
+              let root = window.contentView?.superview ?? window.contentView,
+              let field = firstSearchField(in: root) else { return }
+        window.makeFirstResponder(field)
+    }
+
+    private static func firstSearchField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSSearchField {
+            return field
+        }
+        for subview in view.subviews {
+            if let found = firstSearchField(in: subview) {
+                return found
+            }
+        }
+        return nil
     }
 }
 

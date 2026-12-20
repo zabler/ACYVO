@@ -74,18 +74,21 @@ jobs:
           keys 'key code 124'
           shot 21-after-right-arrow
           keys 'key code 123'
-          keys 'click at {563, 368}'
-          shot 22-clicked-day
+          swiftc -O .ci/mouse.swift -o /tmp/mouse || echo "could not build mouse helper"
+          /tmp/mouse move 563 368 || echo "mouse move failed"
+          shot 22-hover
+          /tmp/mouse click 563 368 || echo "mouse click failed"
+          /tmp/mouse move 700 600 || true
+          shot 23-pinned
           keys 'keystroke "f" using command down'
           keys 'keystroke "kino"'
-          shot 23-search
-          keys 'keystroke "a" using command down'
-          keys 'key code 51'
+          shot 24-search
+          keys 'key code 53'
           keys 'keystroke "d" using command down'
-          shot 24-all-day-only
+          shot 25-all-day-only
           keys 'keystroke "d" using command down'
           keys 'keystroke "r" using command down'
-          shot 25-rolling
+          shot 26-rolling
           if pgrep -x ACYVO > /dev/null; then echo "app still running"; else echo "app has QUIT"; fi
           pkill -x ACYVO || true
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i acyvo || echo "no crash reports"
