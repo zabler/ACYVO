@@ -1,6 +1,6 @@
 import Foundation
 
-/// Made-up calendars and entries, used for tests, snapshots and the `--sample-data` launch option.
+/// Made-up calendars and entries, used for tests, snapshots and the `-ACYVOSampleData YES` launch option.
 public enum SampleData {
     public static let calendars: [CalendarInfo] = [
         CalendarInfo(id: "private", title: "Privat", color: RGB(hex: "#1D7CF2")!, sourceTitle: "iCloud", isReminderList: false),

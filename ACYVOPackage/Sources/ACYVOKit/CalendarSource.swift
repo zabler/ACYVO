@@ -21,7 +21,7 @@ public protocol CalendarSource: AnyObject {
     func items(from: Date, to: Date) async -> [CalendarItem]
 }
 
-/// Made-up data for snapshots, tests and the `--sample-data` launch option.
+/// Made-up data for snapshots, tests and the `-ACYVOSampleData YES` launch option.
 @MainActor
 public final class SampleSource: CalendarSource {
     public var onChange: (() -> Void)?

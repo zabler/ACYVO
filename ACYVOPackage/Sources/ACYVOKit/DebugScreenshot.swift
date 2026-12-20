@@ -1,12 +1,12 @@
 import AppKit
 import Foundation
 
-/// Development aid: when the app is launched with `--self-screenshot`, it saves a picture of its own
+/// Development aid: when the app is launched with `-ACYVOSelfScreenshot YES`, it saves a picture of its own
 /// windows to its temporary folder. Used by the CI build to check the real window without a person.
 @MainActor
 enum DebugScreenshot {
     static var isRequested: Bool {
-        CommandLine.arguments.contains("--self-screenshot")
+        UserDefaults.standard.bool(forKey: "ACYVOSelfScreenshot")
     }
 
     static func captureWindows() {

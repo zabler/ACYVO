@@ -64,12 +64,13 @@ jobs:
         run: |
           APP=build/dd/Build/Products/Debug/ACYVO.app
           mkdir -p snapshots
-          open "$APP" --args --sample-data --year 2027 --self-screenshot
+          open "$APP" --args -ACYVOSampleData YES -ACYVOYear 2027 -ACYVOSelfScreenshot YES
           sleep 14
           if pgrep -x ACYVO > /dev/null; then echo "app is running"; else echo "app is NOT running"; fi
           screencapture -x snapshots/20-screen.png || echo "screencapture failed"
           find "$HOME/Library/Containers/de.zabler.ACYVO" /private/var/folders -name 'acyvo-window*' -exec cp {} snapshots/ \; 2>/dev/null || true
           cat snapshots/acyvo-windows.txt || echo "no window report found"
+          log show --last 40s --predicate 'process == "ACYVO"' --style compact 2>/dev/null | tail -25 || true
           pkill -x ACYVO || true
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i acyvo || echo "no crash reports"
 

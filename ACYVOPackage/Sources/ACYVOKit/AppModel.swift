@@ -174,7 +174,7 @@ public final class AppModel: ObservableObject {
         self.layout = YearLayout.build(start: firstMonth, items: [], today: today, calendar: calendar)
     }
 
-    /// The model the app uses: real calendars, or made-up data when launched with `--sample-data`.
+    /// The model the app uses: real calendars, or made-up data when launched with `-ACYVOSampleData YES`.
     public static func live() -> AppModel {
         var calendar = Calendar(identifier: .gregorian)
         calendar.locale = Locale.current
@@ -182,13 +182,15 @@ public final class AppModel: ObservableObject {
         calendar.firstWeekday = Calendar.current.firstWeekday
         calendar.minimumDaysInFirstWeek = Calendar.current.minimumDaysInFirstWeek
 
-        let arguments = CommandLine.arguments
+        // Launch options use the standard "-Key value" form, e.g. `-ACYVOSampleData YES -ACYVOYear 2027`.
+        // (Bare values such as "2027" would be taken by AppKit as a file to open.)
+        let launch = UserDefaults.standard
         var initialStart: YearMonth?
-        if let index = arguments.firstIndex(of: "--year"), arguments.indices.contains(index + 1),
-           let year = Int(arguments[index + 1]), (1900...2200).contains(year) {
+        let year = launch.integer(forKey: "ACYVOYear")
+        if (1900...2200).contains(year) {
             initialStart = YearMonth(year: year, month: 1)
         }
-        if arguments.contains("--sample-data") {
+        if launch.bool(forKey: "ACYVOSampleData") {
             let defaults = UserDefaults(suiteName: "acyvo.sample") ?? .standard
             return AppModel(source: SampleSource(calendar: calendar), calendar: calendar, defaults: defaults, initialStart: initialStart)
         }
