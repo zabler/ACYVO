@@ -8,11 +8,12 @@ struct GridMetrics {
     static let minColumnWidth: CGFloat = 86
     static let minRowHeight: CGFloat = 19
     static let rows = 31
-    /// Multi-day events are thin stripes in fixed lanes at the left of each cell.
+    /// All-day events are thin stripes in fixed lanes at the left of each cell, as long as the event lasts.
     static let stripeWidth: CGFloat = 5
     static let stripeGap: CGFloat = 2
     static let slotSpacing: CGFloat = 3
-    static let maxLanes = 4
+    /// Width of the small bar in front of a timed event.
+    static let timedBarWidth: CGFloat = 3
 
     let size: CGSize
     let columns: Int
@@ -154,7 +155,7 @@ struct DayCellView: View {
 
     var body: some View {
         let theme = config.theme
-        let presentation = cell.presentation(maxLanes: GridMetrics.maxLanes)
+        let presentation = cell.presentation()
         let shownCount = labelCount(presentation)
         let labels = Array(presentation.labelCandidates.prefix(shownCount))
         let hidden = presentation.hiddenCount(showing: shownCount)
@@ -231,7 +232,8 @@ struct DayCellView: View {
             fontSize: Double(metrics.fontSize),
             decoration: 9,
             spacing: Double(GridMetrics.slotSpacing),
-            otherHidden: presentation.hiddenLaneCount
+            otherHidden: 0,
+            countsWhenHidden: presentation.labelCandidates.map { $0.kind == .entry }
         )
     }
 
@@ -327,62 +329,55 @@ struct DayCellView: View {
     @ViewBuilder
     private func labelView(_ label: CellLabel) -> some View {
         switch label.kind {
-        case .multiDayStart:
-            // The bar of a multi-day event is its stripe in the lane; here only the title is added.
-            coloredTitle(label.entry)
-                .contentShape(Rectangle())
-                .onHover { inside in hoverEntry(label.entry, inside) }
-                .onTapGesture(count: 2) { onOpenItem(label.entry.item) }
-                .onTapGesture { select(label.entry) }
+        case .allDay:
+            pill(label.entry)
         case .entry:
-            if label.entry.style == .bar {
-                allDayView(label.entry)
-            } else {
-                itemView(label.entry)
+            itemView(label.entry)
+        }
+    }
+
+    /// All-day event (one day or several): title on a background in the calendar's colour, as in
+    /// Apple Calendar's month view. Its bar is the stripe in the lane, as long as the event lasts.
+    /// The pill stretches, so it uses the whole cell when nothing else is in it.
+    private func pill(_ entry: DayEntry) -> some View {
+        let color = config.color(for: entry.item)
+        let fill = Color(rgb: EventPalette.fill(for: color, dark: config.dark))
+        let textColor = Color(rgb: EventPalette.text(for: color, dark: config.dark))
+        return RoundedRectangle(cornerRadius: 3)
+            .fill(fill)
+            .overlay(alignment: .leading) {
+                Text(entry.item.title)
+                    .font(.system(size: metrics.fontSize, weight: .medium))
+                    .foregroundStyle(textColor)
+                    .lineLimit(1)
+                    .padding(.horizontal, 4)
             }
-        }
-    }
-
-    /// Title in the calendar's colour: used for everything that lasts the whole day.
-    private func coloredTitle(_ entry: DayEntry) -> some View {
-        let color = Color(rgb: EventPalette.label(for: config.color(for: entry.item), dark: config.dark))
-        return Text(entry.item.title)
-            .font(.system(size: metrics.fontSize, weight: .medium))
-            .foregroundStyle(color)
-            .lineLimit(1)
+            .clipped()
+            .padding(.vertical, verticalInset)
+            .frame(maxWidth: .infinity)
             .opacity(config.isMatch(entry.item) ? 1 : 0.16)
+            .contentShape(Rectangle())
+            .onHover { inside in hoverEntry(entry, inside) }
+            .onTapGesture(count: 2) { onOpenItem(entry.item) }
+            .onTapGesture { select(entry) }
     }
 
-    /// Single all-day event: a short vertical bar, one row high, plus the title in the same colour.
-    private func allDayView(_ entry: DayEntry) -> some View {
-        let color = Color(rgb: EventPalette.marker(for: config.color(for: entry.item), dark: config.dark))
-        return HStack(spacing: 3) {
-            Capsule()
-                .fill(color)
-                .frame(width: GridMetrics.stripeWidth)
-                .padding(.vertical, verticalInset)
-                .opacity(config.isMatch(entry.item) ? 1 : 0.16)
-            coloredTitle(entry)
-        }
-        .contentShape(Rectangle())
-        .onHover { inside in hoverEntry(entry, inside) }
-        .onTapGesture(count: 2) { onOpenItem(entry.item) }
-        .onTapGesture { select(entry) }
-    }
-
+    /// Timed event: thin bar in the calendar's colour, title in normal text.
+    /// Reminder: open circle in the list's colour, title in normal text.
     private func itemView(_ entry: DayEntry) -> some View {
         let color = config.color(for: entry.item)
         let marker = Color(rgb: EventPalette.marker(for: color, dark: config.dark))
-        let diameter = max(5, metrics.fontSize * 0.55)
+        let diameter = max(7, metrics.fontSize * 0.7)
         return HStack(spacing: 3) {
             if entry.style == .circle {
                 Circle()
                     .strokeBorder(marker, lineWidth: 1.5)
-                    .frame(width: diameter + 2, height: diameter + 2)
-            } else {
-                Circle()
-                    .fill(marker)
                     .frame(width: diameter, height: diameter)
+            } else {
+                Capsule()
+                    .fill(marker)
+                    .frame(width: GridMetrics.timedBarWidth)
+                    .padding(.vertical, verticalInset + 1)
             }
             Text(entry.item.title)
                 .font(.system(size: metrics.fontSize))
@@ -434,7 +429,7 @@ struct LivePreviewOverlay: View {
     }
 }
 
-/// Redraws one multi-day event's stripe thicker and outlined along its whole length,
+/// Redraws one all-day event's stripe thicker and outlined along its whole length,
 /// so it stands out from neighbouring stripes of the same colour.
 struct EventHighlight: View {
     let itemID: String
@@ -454,7 +449,7 @@ struct EventHighlight: View {
         for (columnIndex, column) in layout.columns.enumerated() {
             for cell in column.cells {
                 guard let entry = cell.entries.first(where: { $0.item.id == itemID }),
-                      let lane = entry.lane, lane < GridMetrics.maxLanes else { continue }
+                      let lane = entry.lane else { continue }
                 color = config.color(for: entry.item)
                 let cellRect = metrics.cellRect(column: columnIndex, day: cell.key.day)
                 var rect = CGRect(
@@ -653,7 +648,7 @@ struct DayPreviewPanel: View {
                 case .bar:
                     RoundedRectangle(cornerRadius: 3).fill(marker)
                 case .dot:
-                    Circle().fill(marker).padding(1)
+                    Capsule().fill(marker).frame(width: GridMetrics.timedBarWidth)
                 case .circle:
                     Circle().strokeBorder(marker, lineWidth: 1.5)
                 }

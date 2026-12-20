@@ -113,6 +113,7 @@ jobs:
           warns "search"
           keys 'keystroke "d" using command down'
           shot 25-all-day-only
+          keys 'keystroke "p" using {command down, shift down}'
           keys 'keystroke "d" using command down'
           keys 'keystroke "r" using command down'
           shot 26-rolling

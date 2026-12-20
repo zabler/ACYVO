@@ -329,6 +329,20 @@ public struct ACYVOCommands: Commands {
     }
 
     public var body: some Commands {
+        // Display switches live in the standard View menu.
+        CommandGroup(after: .toolbar) {
+            Toggle(L.t("Rolling 12 Months", "Laufende 12 Monate"), isOn: Binding(
+                get: { model.mode == .rolling },
+                set: { model.mode = $0 ? .rolling : .calendarYear }
+            ))
+            .keyboardShortcut("r", modifiers: .command)
+            Toggle(L.t("All-Day Events Only", "Nur Ganztägiges"), isOn: $model.allDayOnly)
+                .keyboardShortcut("d", modifiers: .command)
+            Toggle(L.t("Dim Past Days", "Vergangene Tage abblenden"), isOn: $model.dimPast)
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+            Toggle(L.t("Week Numbers", "Kalenderwochen"), isOn: $model.showWeekNumbers)
+            Divider()
+        }
         CommandMenu(L.t("Year", "Jahr")) {
             Button(L.t("Previous", "Zurück")) { model.goPrevious() }
                 .keyboardShortcut("[", modifiers: .command)
@@ -336,16 +350,6 @@ public struct ACYVOCommands: Commands {
                 .keyboardShortcut("]", modifiers: .command)
             Button(L.t("Today", "Heute")) { model.goToday() }
                 .keyboardShortcut("t", modifiers: .command)
-            Divider()
-            Toggle(L.t("Rolling 12 months", "Laufende 12 Monate"), isOn: Binding(
-                get: { model.mode == .rolling },
-                set: { model.mode = $0 ? .rolling : .calendarYear }
-            ))
-            .keyboardShortcut("r", modifiers: .command)
-            Toggle(L.t("All-day only", "Nur ganztägig"), isOn: $model.allDayOnly)
-                .keyboardShortcut("d", modifiers: .command)
-            Toggle(L.t("Dim past days", "Vergangene Tage abblenden"), isOn: $model.dimPast)
-            Toggle(L.t("Week numbers", "Kalenderwochen"), isOn: $model.showWeekNumbers)
             Divider()
             Button(L.t("Find", "Suchen")) { model.focusSearch() }
                 .keyboardShortcut("f", modifiers: .command)

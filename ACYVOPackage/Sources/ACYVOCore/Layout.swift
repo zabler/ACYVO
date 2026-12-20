@@ -2,9 +2,9 @@ import Foundation
 
 /// How an entry is drawn inside a day cell.
 public enum EntryStyle: Sendable {
-    /// Filled bar: all-day events and events that run over several days.
+    /// Stripe in a lane plus title on a coloured background: all-day events, one day or several.
     case bar
-    /// Dot plus title: events with a time.
+    /// Thin coloured bar plus title in normal text: events with a time.
     case dot
     /// Open circle plus title: reminders.
     case circle
@@ -24,7 +24,7 @@ public struct DayEntry: Identifiable, Hashable, Sendable {
     public let spanStart: DayKey
     public let spanEnd: DayKey
     public let style: EntryStyle
-    /// Fixed lane for bars that run over several days; `nil` for everything else.
+    /// Fixed lane for all-day events (one day or several); `nil` for timed events and reminders.
     public let lane: Int?
 
     public var id: String { item.id + "@" + day.description }
@@ -45,9 +45,9 @@ public struct DayEntry: Identifiable, Hashable, Sendable {
 /// A title drawn inside a day cell.
 public struct CellLabel: Identifiable, Hashable, Sendable {
     public enum Kind: Sendable {
-        /// First day of an event that runs over several days. Its bar is the stripe in its lane.
-        case multiDayStart
-        /// A single-day entry; drawn by its `style` (short bar, dot or circle).
+        /// First day of an all-day event (one day or several). Its bar is the stripe in its lane.
+        case allDay
+        /// A timed event or reminder; drawn by its `style`.
         case entry
     }
 
@@ -58,18 +58,18 @@ public struct CellLabel: Identifiable, Hashable, Sendable {
     public var title: String { entry.item.title }
 }
 
-/// What a day cell shows: lane stripes for multi-day events, a few titles, and a count of the rest.
+/// What a day cell shows: lane stripes for all-day events, a few titles, and a count of the rest.
 public struct CellPresentation: Hashable, Sendable {
     /// Index = lane. `nil` is a free lane that stays empty so the stripes of other lanes keep their place.
+    /// Every all-day event is always drawn here; none is folded into the "+n" counter.
     public let lanes: [DayEntry?]
-    /// Titles that may be drawn, most important first. The view shows as many as fit.
+    /// Titles that may be drawn, most important first: multi-day, single all-day, timed, reminders.
     public let labelCandidates: [CellLabel]
-    /// Multi-day events in lanes beyond the ones drawn.
-    public let hiddenLaneCount: Int
 
-    /// How many entries stay without a visible title or stripe when only `shown` titles are drawn.
+    /// How many timed events and reminders stay invisible when only `shown` titles are drawn.
+    /// All-day events never count: their stripe is always there.
     public func hiddenCount(showing shown: Int) -> Int {
-        hiddenLaneCount + max(0, labelCandidates.count - max(0, shown))
+        labelCandidates.dropFirst(max(0, shown)).filter { $0.kind == .entry }.count
     }
 }
 
@@ -97,6 +97,8 @@ public enum LabelFitter {
     ///   - available: width left for titles and the "+n" counter.
     ///   - decoration: width of the marker or padding that comes with each title.
     ///   - otherHidden: entries that are hidden regardless of how many titles are shown.
+    ///   - countsWhenHidden: per title, whether leaving it out adds to the "+n" counter.
+    ///     `nil` means every title does.
     /// - Returns: how many titles to draw. The first one is always drawn when there is any.
     public static func count(
         titles: [String],
@@ -105,7 +107,8 @@ public enum LabelFitter {
         decoration: Double,
         spacing: Double,
         otherHidden: Int,
-        maximum: Int = 3
+        maximum: Int = 3,
+        countsWhenHidden: [Bool]? = nil
     ) -> Int {
         guard !titles.isEmpty else { return 0 }
         let counterWidth = fontSize * 1.9
@@ -113,7 +116,11 @@ public enum LabelFitter {
         var best = 1
         var n = min(maximum, titles.count)
         while n > 1 {
-            let needsCounter = otherHidden > 0 || n < titles.count
+            var droppedCounts = n < titles.count
+            if let flags = countsWhenHidden, flags.count == titles.count {
+                droppedCounts = flags.dropFirst(n).contains(true)
+            }
+            let needsCounter = otherHidden > 0 || droppedCounts
             var room = available - (needsCounter ? counterWidth + spacing : 0)
             var fits = true
             for (index, title) in titles.prefix(n).enumerated() {
@@ -145,45 +152,43 @@ public struct DayCell: Identifiable, Sendable {
     public let isPast: Bool
     public let isWeekStart: Bool
     public let weekOfYear: Int
-    /// Everything on this day, sorted: multi-day bars by lane, all-day, timed, reminders.
+    /// Everything on this day, sorted: all-day events by lane, then timed events, then reminders.
     public let entries: [DayEntry]
 
     public var id: DayKey { key }
 
-    /// - Parameter maxLanes: how many multi-day lanes are drawn as stripes; events in higher lanes count as hidden.
-    public func presentation(maxLanes: Int = 4) -> CellPresentation {
-        let multi = entries.filter { $0.lane != nil }
-        let shownMulti = multi.filter { ($0.lane ?? 0) < maxLanes }
-        let singles = entries.filter { $0.lane == nil }
+    public func presentation() -> CellPresentation {
+        let bars = entries.filter { $0.lane != nil }
+        let others = entries.filter { $0.lane == nil }
 
         var lanes: [DayEntry?] = []
-        if let top = shownMulti.compactMap({ $0.lane }).max() {
+        if let top = bars.compactMap({ $0.lane }).max() {
             lanes = Array(repeating: nil, count: top + 1)
-            for entry in shownMulti {
+            for entry in bars {
                 if let lane = entry.lane {
                     lanes[lane] = entry
                 }
             }
         }
 
-        // Titles, most important first: events starting today, then single-day entries.
-        // An event that is already running gets no title again, not even at the top of a month:
-        // its stripe simply continues.
+        // Titles in order of importance: multi-day events, single all-day events, timed events,
+        // reminders. An all-day event gets its title on its first day only; after that, and across
+        // a month boundary, just its stripe continues.
+        // Within each group, events are listed from the rightmost lane inwards, so the first title
+        // sits next to the stripe it belongs to.
         var candidates: [CellLabel] = []
-        // Starting events are listed from the rightmost lane inwards, so the first title sits
-        // next to the stripe it belongs to.
-        for entry in shownMulti.reversed() where entry.isFirstDay {
-            candidates.append(CellLabel(kind: .multiDayStart, entry: entry))
+        let starting = bars.filter { $0.isFirstDay }.sorted { ($0.lane ?? 0) > ($1.lane ?? 0) }
+        for entry in starting where entry.isMultiDay {
+            candidates.append(CellLabel(kind: .allDay, entry: entry))
         }
-        for entry in singles {
+        for entry in starting where !entry.isMultiDay {
+            candidates.append(CellLabel(kind: .allDay, entry: entry))
+        }
+        for entry in others {
             candidates.append(CellLabel(kind: .entry, entry: entry))
         }
 
-        return CellPresentation(
-            lanes: lanes,
-            labelCandidates: candidates,
-            hiddenLaneCount: multi.count - shownMulti.count
-        )
+        return CellPresentation(lanes: lanes, labelCandidates: candidates)
     }
 }
 
@@ -198,7 +203,7 @@ public struct YearLayout: Sendable {
     public let columns: [MonthColumn]
     public let firstDay: DayKey
     public let lastDay: DayKey
-    /// Number of lanes needed for overlapping multi-day bars.
+    /// Number of lanes needed for overlapping all-day events.
     public let laneCount: Int
 
     public func cell(for key: DayKey) -> DayCell? {
@@ -262,9 +267,9 @@ public struct YearLayout: Sendable {
             spanned.append(Spanned(item: item, span: span, lane: nil))
         }
 
-        // Fixed lanes: every bar that runs over several days keeps one lane for its whole length.
+        // Fixed lanes: every all-day event, one day or many, keeps one lane for its whole length.
         let multiIndices = spanned.indices
-            .filter { spanned[$0].span.style == .bar && spanned[$0].span.first < spanned[$0].span.last }
+            .filter { spanned[$0].span.style == .bar }
             .sorted { a, b in
                 let x = spanned[a]
                 let y = spanned[b]

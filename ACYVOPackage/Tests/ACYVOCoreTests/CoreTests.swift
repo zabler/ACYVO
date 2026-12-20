@@ -239,7 +239,7 @@ final class LayoutTests: XCTestCase {
 
         let first = layout.cell(for: DayKey(year: 2027, month: 8, day: 2))!.presentation()
         XCTAssertEqual(first.lanes.map { $0?.item.id }, ["a"])
-        XCTAssertEqual(first.labelCandidates.map { $0.kind }, [.multiDayStart])
+        XCTAssertEqual(first.labelCandidates.map { $0.kind }, [.allDay])
         XCTAssertEqual(first.labelCandidates.map { $0.title }, ["Sommerurlaub"])
 
         let alone = layout.cell(for: DayKey(year: 2027, month: 8, day: 5))!.presentation()
@@ -250,7 +250,7 @@ final class LayoutTests: XCTestCase {
         let start = layout.cell(for: DayKey(year: 2027, month: 8, day: 10))!.presentation()
         XCTAssertEqual(start.lanes.map { $0?.item.id }, ["a", "b"])
         XCTAssertEqual(start.labelCandidates.map { $0.entry.item.id }, ["b"])
-        XCTAssertEqual(start.labelCandidates.map { $0.kind }, [.multiDayStart])
+        XCTAssertEqual(start.labelCandidates.map { $0.kind }, [.allDay])
 
         let both = layout.cell(for: DayKey(year: 2027, month: 8, day: 11))!.presentation()
         XCTAssertEqual(both.lanes.map { $0?.item.id }, ["a", "b"])
@@ -291,34 +291,56 @@ final class LayoutTests: XCTestCase {
         let p = cell.presentation()
         XCTAssertEqual(p.lanes.map { $0?.item.id }, ["a"])
         XCTAssertEqual(p.labelCandidates.map { $0.entry.item.id }, ["t1", "t2", "t3"])
-        XCTAssertEqual(p.hiddenLaneCount, 0)
         XCTAssertEqual(p.hiddenCount(showing: 0), 3)
         XCTAssertEqual(p.hiddenCount(showing: 1), 2)
         XCTAssertEqual(p.hiddenCount(showing: 3), 0)
         XCTAssertEqual(p.hiddenCount(showing: 5), 0)
     }
 
-    func testMoreLanesThanShown() {
+    func testAllDayEventsAreNeverFoldedIntoTheCounter() {
         let cal = berlin()
-        let f = allDay(cal, "f", "F", from: (2027, 7, 1), to: (2027, 7, 10))
-        let g = allDay(cal, "g", "G", from: (2027, 7, 2), to: (2027, 7, 10))
-        let h = allDay(cal, "h", "H", from: (2027, 7, 3), to: (2027, 7, 10))
-        let layout = YearLayout.build(start: YearMonth(year: 2027, month: 1), items: [f, g, h], today: day0, calendar: cal)
-        XCTAssertEqual(layout.laneCount, 3)
+        var items: [CalendarItem] = []
+        for i in 1...6 {
+            items.append(allDay(cal, "e\(i)", "Event \(i)", from: (2027, 7, i), to: (2027, 7, 10)))
+        }
+        let layout = YearLayout.build(start: YearMonth(year: 2027, month: 1), items: items, today: day0, calendar: cal)
+        XCTAssertEqual(layout.laneCount, 6)
 
-        let all = layout.cell(for: DayKey(year: 2027, month: 7, day: 5))!.presentation()
-        XCTAssertEqual(all.lanes.map { $0?.item.id }, ["f", "g", "h"])
-        XCTAssertEqual(all.hiddenCount(showing: 0), 0)
+        // All six stripes are drawn, however many overlap.
+        let middle = layout.cell(for: DayKey(year: 2027, month: 7, day: 8))!.presentation()
+        XCTAssertEqual(middle.lanes.map { $0?.item.id }, ["e1", "e2", "e3", "e4", "e5", "e6"])
+        XCTAssertTrue(middle.labelCandidates.isEmpty)
+        XCTAssertEqual(middle.hiddenCount(showing: 0), 0)
 
-        let limited = layout.cell(for: DayKey(year: 2027, month: 7, day: 5))!.presentation(maxLanes: 2)
-        XCTAssertEqual(limited.lanes.map { $0?.item.id }, ["f", "g"])
-        XCTAssertEqual(limited.hiddenLaneCount, 1)
-        XCTAssertEqual(limited.hiddenCount(showing: 0), 1)
+        // An all-day title that does not fit is not counted either: its stripe is visible.
+        let start = layout.cell(for: DayKey(year: 2027, month: 7, day: 3))!.presentation()
+        XCTAssertEqual(start.labelCandidates.map { $0.entry.item.id }, ["e3"])
+        XCTAssertEqual(start.hiddenCount(showing: 0), 0)
+    }
 
-        // An event that starts in a lane that is not drawn gets no title either, only the count.
-        let hiddenStart = layout.cell(for: DayKey(year: 2027, month: 7, day: 3))!.presentation(maxLanes: 2)
-        XCTAssertTrue(hiddenStart.labelCandidates.isEmpty)
-        XCTAssertEqual(hiddenStart.hiddenCount(showing: 0), 1)
+    func testTitlePriorityMultiDayThenAllDayThenTimedThenReminder() {
+        let cal = berlin()
+        let running = allDay(cal, "run", "Läuft", from: (2027, 5, 1), to: (2027, 5, 20))
+        let trip = allDay(cal, "trip", "Reise", from: (2027, 5, 10), to: (2027, 5, 14))
+        let birthday = allDay(cal, "bday", "Mia", from: (2027, 5, 10), to: (2027, 5, 10))
+        let meeting = timed(cal, "meet", "Termin", start: date(cal, 2027, 5, 10, 9, 0), minutes: 60)
+        let due = date(cal, 2027, 5, 10, 8, 0)
+        let todo = CalendarItem(id: "todo", title: "Aufgabe", kind: .reminder, start: due, end: due, calendarID: "todo")
+        let layout = YearLayout.build(start: YearMonth(year: 2027, month: 1), items: [todo, meeting, birthday, trip, running], today: day0, calendar: cal)
+
+        let p = layout.cell(for: DayKey(year: 2027, month: 5, day: 10))!.presentation()
+        // The single-day event has a lane and a stripe of its own, one row long.
+        XCTAssertEqual(Set(p.lanes.compactMap { $0?.item.id }), ["run", "trip", "bday"])
+        XCTAssertEqual(p.labelCandidates.map { $0.entry.item.id }, ["trip", "bday", "meet", "todo"])
+        XCTAssertEqual(p.labelCandidates.map { $0.kind }, [.allDay, .allDay, .entry, .entry])
+        // Only the timed event and the reminder can end up in "+n".
+        XCTAssertEqual(p.hiddenCount(showing: 0), 2)
+        XCTAssertEqual(p.hiddenCount(showing: 1), 2)
+        XCTAssertEqual(p.hiddenCount(showing: 3), 1)
+
+        let next = layout.cell(for: DayKey(year: 2027, month: 5, day: 11))!.presentation()
+        XCTAssertEqual(Set(next.lanes.compactMap { $0?.item.id }), ["run", "trip"])
+        XCTAssertTrue(next.labelCandidates.isEmpty)
     }
 
     func testEventsStartingTogetherListNearestStripeFirst() {
@@ -344,7 +366,7 @@ final class LayoutTests: XCTestCase {
             layout.cell(for: DayKey(year: 2027, month: month, day: day))!.presentation().lanes.map { $0?.item.id }
         }
 
-        XCTAssertEqual(kinds(1, 30), [.multiDayStart])
+        XCTAssertEqual(kinds(1, 30), [.allDay])
         XCTAssertEqual(kinds(1, 31), [])
         // At the top of the next month only the stripe continues; the title is not repeated.
         XCTAssertEqual(kinds(2, 1), [])
@@ -388,7 +410,7 @@ final class LayoutTests: XCTestCase {
         let cell = layout.cell(for: DayKey(year: 2027, month: 4, day: 14))!
         XCTAssertEqual(cell.entries.map { $0.item.id }, ["b", "e", "l", "r"])
         XCTAssertEqual(cell.entries.map { $0.style }, [.bar, .dot, .dot, .circle])
-        XCTAssertNil(cell.entries[0].lane)
+        XCTAssertEqual(cell.entries.map { $0.lane }, [0, nil, nil, nil])
     }
 
     func testAllDayOnlyHidesTimedAndReminders() {
@@ -413,7 +435,7 @@ final class LayoutTests: XCTestCase {
         let christmas = layout.cell(for: DayKey(year: 2027, month: 12, day: 25))!.presentation()
         XCTAssertEqual(christmas.lanes.map { $0?.item.title }, ["Ferien", "Weihnachten"])
         XCTAssertEqual(christmas.labelCandidates.map { $0.title }, ["Weihnachten", "Familienessen"])
-        XCTAssertEqual(christmas.labelCandidates.map { $0.kind }, [.multiDayStart, .entry])
+        XCTAssertEqual(christmas.labelCandidates.map { $0.kind }, [.allDay, .entry])
         XCTAssertEqual(christmas.hiddenCount(showing: 2), 0)
 
         // New Year's Eve party runs past midnight but stays a single timed entry on the 31st.
@@ -442,6 +464,17 @@ final class LabelFitterTests: XCTestCase {
         // The "+n" counter needs room too.
         XCTAssertEqual(count(["Mia", "Brunch"], available: 50, otherHidden: 2), 1)
         XCTAssertEqual(count(["Mia", "Brunch"], available: 200, otherHidden: 2), 2)
+    }
+
+    func testCounterRoomOnlyWhenSomethingWouldVanish() {
+        // Dropping an all-day title needs no "+n", so the first title gets the whole width budget.
+        let titles = ["Gang Call", "Reise"]
+        let withCounter = LabelFitter.count(titles: titles, available: 96, fontSize: 11, decoration: 9, spacing: 3, otherHidden: 0, maximum: 1)
+        XCTAssertEqual(withCounter, 1)
+        let tight = LabelFitter.count(titles: ["Mia", "Brunch", "Kino"], available: 82, fontSize: 11, decoration: 9, spacing: 3, otherHidden: 0, countsWhenHidden: [false, true, true])
+        let roomy = LabelFitter.count(titles: ["Mia", "Brunch", "Reise"], available: 82, fontSize: 11, decoration: 9, spacing: 3, otherHidden: 0, countsWhenHidden: [false, true, false])
+        XCTAssertEqual(tight, 1)
+        XCTAssertEqual(roomy, 2)
     }
 
     func testUpToThreeOnWideColumns() {
