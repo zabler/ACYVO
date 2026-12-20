@@ -78,21 +78,26 @@ public struct RootView: View {
         .focusable()
         .focused($gridFocused)
         .focusEffectDisabled()
+        // Key handlers run while SwiftUI is updating views, so changes to the model are
+        // deferred by one step; changing it directly triggers "Publishing changes from within view updates".
         .onKeyPress(.leftArrow) {
-            model.goPrevious()
+            Task { @MainActor in model.goPrevious() }
             return .handled
         }
         .onKeyPress(.rightArrow) {
-            model.goNext()
+            Task { @MainActor in model.goNext() }
             return .handled
         }
         .onKeyPress(.escape) {
-            hover.pinned = nil
-            if !model.searchText.isEmpty { model.searchText = "" }
+            Task { @MainActor in
+                hover.pinned = nil
+                hover.selectedItemID = nil
+                if !model.searchText.isEmpty { model.searchText = "" }
+            }
             return .handled
         }
         .onKeyPress(characters: CharacterSet(charactersIn: "tT")) { _ in
-            model.goToday()
+            Task { @MainActor in model.goToday() }
             return .handled
         }
     }

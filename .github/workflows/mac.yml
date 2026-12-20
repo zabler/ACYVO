@@ -78,7 +78,11 @@ jobs:
           keys 'key code 124'
           shot 21-after-right-arrow
           keys 'key code 123'
-          warns "arrow keys"
+          keys 'keystroke "t"'
+          sleep 1
+          keys 'key code 124'
+          sleep 2
+          warns "arrow keys and T"
           for y in 110 170 230 290 350 410 470 530; do /tmp/mouse move 420 $y; /tmp/mouse move 660 $y; /tmp/mouse move 900 $y; done
           warns "hover sweep"
           /tmp/mouse move 563 368 || echo "mouse move failed"
@@ -86,10 +90,13 @@ jobs:
           /tmp/mouse click 563 368 || echo "mouse click failed"
           /tmp/mouse move 700 600 || true
           shot 23-clicked-entry
-          /tmp/mouse click 590 407 || true
+          /tmp/mouse click 330 407 || true
           /tmp/mouse move 700 600 || true
           shot 23b-clicked-empty-day
-          warns "clicks"
+          /tmp/mouse click 330 520 || true
+          keys 'key code 53'
+          shot 23c-after-escape
+          warns "clicks and Esc"
           keys 'keystroke "f" using command down'
           sleep 1.5
           keys 'keystroke "kino"'
