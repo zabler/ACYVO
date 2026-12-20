@@ -6,10 +6,62 @@ import ACYVOCore
 /// Kept apart from `AppModel` so moving the mouse does not redraw the whole grid.
 @MainActor
 final class HoverState: ObservableObject {
-    @Published var hovered: DayKey?
-    @Published var pinned: DayKey?
-    /// The entry that was clicked directly; highlighted in the pinned preview.
+    /// Day under the pointer.
+    @Published var hovered: DayKey? {
+        didSet { scheduleReleaseIfPointerLeft() }
+    }
+    /// Day whose preview was pinned open by a click.
+    @Published var pinned: DayKey? {
+        didSet {
+            if pinned == nil {
+                releaseTask?.cancel()
+                if pointerInPanel {
+                    // The panel disappears under the pointer without reporting that the pointer left it.
+                    pointerInPanel = false
+                    hoveredItemID = nil
+                }
+            }
+        }
+    }
+    /// The entry that was clicked directly; highlighted in the pinned preview and in the grid.
     @Published var selectedItemID: String?
+    /// The entry under the pointer; its stripe is highlighted along its whole length.
+    @Published var hoveredItemID: String?
+    /// True while the pointer is inside the pinned preview panel.
+    @Published var pointerInPanel = false {
+        didSet { scheduleReleaseIfPointerLeft() }
+    }
+
+    private var releaseTask: Task<Void, Never>?
+
+    /// The entry to emphasise: the one under the pointer, else the clicked one while its preview is pinned.
+    var emphasisedItemID: String? {
+        hoveredItemID ?? (pinned != nil ? selectedItemID : nil)
+    }
+
+    func unpin() {
+        pinned = nil
+        selectedItemID = nil
+    }
+
+    private var pointerLeftPin: Bool {
+        guard let pinned else { return false }
+        return !pointerInPanel && hovered != pinned
+    }
+
+    /// A pinned preview lets go by itself shortly after the pointer has left both its day and its panel,
+    /// so there is no need to press Esc before hovering elsewhere.
+    private func scheduleReleaseIfPointerLeft() {
+        releaseTask?.cancel()
+        guard pointerLeftPin else { return }
+        releaseTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 450_000_000)
+            guard !Task.isCancelled, let self else { return }
+            if self.pointerLeftPin {
+                self.unpin()
+            }
+        }
+    }
 }
 
 /// Calendars of one account, as shown in the sidebar.

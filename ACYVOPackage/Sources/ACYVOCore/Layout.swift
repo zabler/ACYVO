@@ -172,7 +172,9 @@ public struct DayCell: Identifiable, Sendable {
         // Titles, most important first: events starting today, then single-day entries,
         // then (only at the top of a month) events that are already running.
         var candidates: [CellLabel] = []
-        for entry in shownMulti where entry.isFirstDay {
+        // Starting events are listed from the rightmost lane inwards, so the first title sits
+        // next to the stripe it belongs to.
+        for entry in shownMulti.reversed() where entry.isFirstDay {
             candidates.append(CellLabel(kind: .multiDayStart, entry: entry))
         }
         for entry in singles {

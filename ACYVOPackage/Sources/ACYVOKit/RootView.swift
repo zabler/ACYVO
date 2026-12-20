@@ -90,8 +90,7 @@ public struct RootView: View {
         }
         .onKeyPress(.escape) {
             Task { @MainActor in
-                hover.pinned = nil
-                hover.selectedItemID = nil
+                hover.unpin()
                 if !model.searchText.isEmpty { model.searchText = "" }
             }
             return .handled

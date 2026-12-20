@@ -321,6 +321,17 @@ final class LayoutTests: XCTestCase {
         XCTAssertEqual(hiddenStart.hiddenCount(showing: 0), 1)
     }
 
+    func testEventsStartingTogetherListNearestStripeFirst() {
+        let cal = berlin()
+        let long = allDay(cal, "long", "Lang", from: (2027, 5, 1), to: (2027, 5, 20))
+        let x = allDay(cal, "x", "Anna", from: (2027, 5, 10), to: (2027, 5, 14))
+        let y = allDay(cal, "y", "Berta", from: (2027, 5, 10), to: (2027, 5, 12))
+        let layout = YearLayout.build(start: YearMonth(year: 2027, month: 1), items: [long, x, y], today: day0, calendar: cal)
+        let p = layout.cell(for: DayKey(year: 2027, month: 5, day: 10))!.presentation()
+        XCTAssertEqual(p.lanes.map { $0?.item.id }, ["long", "x", "y"])
+        XCTAssertEqual(p.labelCandidates.map { $0.entry.item.id }, ["y", "x"])
+    }
+
     func testTitleRepeatsAtTopOfMonthAndClipsAtGridEdge() {
         let cal = berlin()
         let over = allDay(cal, "o", "Reise", from: (2027, 1, 30), to: (2027, 2, 3))

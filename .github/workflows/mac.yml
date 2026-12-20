@@ -93,10 +93,16 @@ jobs:
           /tmp/mouse click 330 407 || true
           /tmp/mouse move 700 600 || true
           shot 23b-clicked-empty-day
+          /tmp/mouse move 760 150 || true
+          shot 23c-pin-released-by-moving-away
+          /tmp/mouse move 897 300 || true
+          shot 23d-stripe-hover
+          /tmp/mouse move 563 368 || true
+          shot 23e-title-hover
           /tmp/mouse click 330 520 || true
           keys 'key code 53'
-          shot 23c-after-escape
-          warns "clicks and Esc"
+          shot 23f-after-escape
+          warns "clicks, hover highlight and Esc"
           keys 'keystroke "f" using command down'
           sleep 1.5
           keys 'keystroke "kino"'

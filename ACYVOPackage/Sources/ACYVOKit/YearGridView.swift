@@ -34,6 +34,16 @@ struct GridMetrics {
 
     var fontSize: CGFloat { min(12, max(9.5, rowHeight * 0.5)) }
     var labelWidth: CGFloat { fontSize * 1.75 }
+    /// Space above the first and below the last segment of a stripe, and around pills.
+    var entryInset: CGFloat {
+        max(2, (rowHeight - fontSize - 6) / 2)
+    }
+
+    /// Left edge of a lane's stripe, measured from the left edge of its cell.
+    func laneOffset(_ lane: Int) -> CGFloat {
+        4 + labelWidth + GridMetrics.slotSpacing + CGFloat(lane) * (GridMetrics.stripeWidth + GridMetrics.stripeGap)
+    }
+
     func cellRect(column: Int, day: Int) -> CGRect {
         CGRect(
             x: GridMetrics.dayColumnWidth + CGFloat(column) * columnWidth,
@@ -244,8 +254,7 @@ struct DayCellView: View {
     private func select(_ entry: DayEntry) {
         guard let hover else { return }
         if hover.pinned == cell.key && hover.selectedItemID == entry.item.id {
-            hover.pinned = nil
-            hover.selectedItemID = nil
+            hover.unpin()
         } else {
             hover.selectedItemID = entry.item.id
             hover.pinned = cell.key
@@ -290,8 +299,16 @@ struct DayCellView: View {
         }
     }
 
-    private var verticalInset: CGFloat {
-        max(2, (metrics.rowHeight - metrics.fontSize - 6) / 2)
+    private var verticalInset: CGFloat { metrics.entryInset }
+
+    /// Tells the hover state which entry the pointer is on.
+    private func hoverEntry(_ entry: DayEntry, _ inside: Bool) {
+        guard let hover else { return }
+        if inside {
+            hover.hoveredItemID = entry.item.id
+        } else if hover.hoveredItemID == entry.item.id {
+            hover.hoveredItemID = nil
+        }
     }
 
     private func stripe(_ entry: DayEntry) -> some View {
@@ -309,6 +326,7 @@ struct DayCellView: View {
         .padding(.bottom, entry.isLastDay ? verticalInset : 0)
         .opacity(config.isMatch(entry.item) ? 1 : 0.16)
         .contentShape(Rectangle())
+        .onHover { inside in hoverEntry(entry, inside) }
         .onTapGesture(count: 2) { onOpenItem(entry.item) }
         .onTapGesture { select(entry) }
     }
@@ -349,6 +367,7 @@ struct DayCellView: View {
             .frame(maxWidth: .infinity)
             .opacity(config.isMatch(entry.item) ? 1 : 0.16)
             .contentShape(Rectangle())
+            .onHover { inside in hoverEntry(entry, inside) }
             .onTapGesture(count: 2) { onOpenItem(entry.item) }
             .onTapGesture { select(entry) }
     }
@@ -362,6 +381,7 @@ struct DayCellView: View {
             .lineLimit(1)
             .opacity(config.isMatch(entry.item) ? 1 : 0.16)
             .contentShape(Rectangle())
+            .onHover { inside in hoverEntry(entry, inside) }
             .onTapGesture(count: 2) { onOpenItem(entry.item) }
             .onTapGesture { select(entry) }
     }
@@ -387,6 +407,7 @@ struct DayCellView: View {
         }
         .opacity(config.isMatch(entry.item) ? 1 : 0.16)
         .contentShape(Rectangle())
+        .onHover { inside in hoverEntry(entry, inside) }
         .onTapGesture(count: 2) { onOpenItem(entry.item) }
         .onTapGesture { select(entry) }
     }
@@ -394,7 +415,7 @@ struct DayCellView: View {
 
 // MARK: - Preview
 
-/// Follows the pointer: shows the preview for the hovered or pinned day.
+/// Follows the pointer: highlights the entry under it and shows the preview for the hovered or pinned day.
 struct LivePreviewOverlay: View {
     @ObservedObject var hover: HoverState
     let layout: YearLayout
@@ -403,16 +424,94 @@ struct LivePreviewOverlay: View {
     var onOpenItem: (CalendarItem) -> Void
 
     var body: some View {
-        if let key = hover.pinned ?? hover.hovered {
-            PreviewPlacement(
-                day: key,
-                pinned: hover.pinned != nil,
-                selectedItemID: hover.pinned != nil ? hover.selectedItemID : nil,
-                layout: layout,
-                metrics: metrics,
-                config: config,
-                onOpenItem: onOpenItem
-            )
+        let emphasised = hover.emphasisedItemID
+        ZStack(alignment: .topLeading) {
+            if let emphasised {
+                EventHighlight(itemID: emphasised, layout: layout, metrics: metrics, config: config)
+            }
+            if let key = hover.pinned ?? hover.hovered {
+                PreviewPlacement(
+                    day: key,
+                    pinned: hover.pinned != nil,
+                    selectedItemID: emphasised,
+                    layout: layout,
+                    metrics: metrics,
+                    config: config,
+                    onOpenItem: onOpenItem,
+                    onPanelHover: { inside in hover.pointerInPanel = inside },
+                    onRowHover: { id in hover.hoveredItemID = id }
+                )
+            }
+        }
+    }
+}
+
+/// Redraws one multi-day event's stripe thicker and outlined along its whole length,
+/// so it stands out from neighbouring stripes of the same colour.
+struct EventHighlight: View {
+    let itemID: String
+    let layout: YearLayout
+    let metrics: GridMetrics
+    let config: GridConfig
+
+    private struct Segment {
+        let rect: CGRect
+        let isFirst: Bool
+        let isLast: Bool
+    }
+
+    private func segments() -> (segments: [Segment], color: RGB)? {
+        var result: [Segment] = []
+        var color: RGB?
+        for (columnIndex, column) in layout.columns.enumerated() {
+            for cell in column.cells {
+                guard let entry = cell.entries.first(where: { $0.item.id == itemID }),
+                      let lane = entry.lane, lane < GridMetrics.maxLanes else { continue }
+                color = config.color(for: entry.item)
+                let cellRect = metrics.cellRect(column: columnIndex, day: cell.key.day)
+                var rect = CGRect(
+                    x: cellRect.minX + metrics.laneOffset(lane),
+                    y: cellRect.minY,
+                    width: GridMetrics.stripeWidth,
+                    height: cellRect.height
+                )
+                if entry.isFirstDay {
+                    rect.origin.y += metrics.entryInset
+                    rect.size.height -= metrics.entryInset
+                }
+                if entry.isLastDay {
+                    rect.size.height -= metrics.entryInset
+                }
+                result.append(Segment(rect: rect, isFirst: entry.isFirstDay, isLast: entry.isLastDay))
+            }
+        }
+        guard let color, !result.isEmpty else { return nil }
+        return (result, color)
+    }
+
+    var body: some View {
+        if let found = segments() {
+            let outline = config.theme.primaryText
+            let fill = Color(rgb: EventPalette.marker(for: found.color, dark: config.dark))
+            Canvas { context, _ in
+                // Outline first, then the stripe on top; neighbouring segments merge into one band.
+                for segment in found.segments {
+                    var rect = segment.rect.insetBy(dx: -3.5, dy: 0)
+                    if segment.isFirst {
+                        rect.origin.y -= 1.5
+                        rect.size.height += 1.5
+                    }
+                    if segment.isLast {
+                        rect.size.height += 1.5
+                    }
+                    context.fill(Path(rect), with: .color(outline))
+                }
+                for segment in found.segments {
+                    context.fill(Path(segment.rect.insetBy(dx: -2, dy: 0)), with: .color(fill))
+                }
+            }
+            .frame(width: metrics.size.width, height: metrics.size.height)
+            .allowsHitTesting(false)
         }
     }
 }
@@ -426,6 +525,8 @@ struct PreviewPlacement: View {
     let metrics: GridMetrics
     let config: GridConfig
     var onOpenItem: (CalendarItem) -> Void
+    var onPanelHover: (Bool) -> Void = { _ in }
+    var onRowHover: (String?) -> Void = { _ in }
 
     static let panelWidth: CGFloat = 270
 
@@ -450,13 +551,15 @@ struct PreviewPlacement: View {
                     if showPanel && above {
                         VStack(spacing: 0) {
                             Spacer(minLength: 0)
-                            DayPreviewPanel(cell: cell, config: config, interactive: pinned, selectedItemID: selectedItemID, onOpenItem: onOpenItem)
+                            DayPreviewPanel(cell: cell, config: config, interactive: pinned, selectedItemID: selectedItemID, onOpenItem: onOpenItem, onRowHover: onRowHover)
+                            .onHover { inside in onPanelHover(inside) }
                         }
                         .frame(width: PreviewPlacement.panelWidth, height: max(0, rect.minY - 4), alignment: .bottom)
                         .offset(x: x, y: 0)
                         .allowsHitTesting(pinned)
                     } else if showPanel {
-                        DayPreviewPanel(cell: cell, config: config, interactive: pinned, selectedItemID: selectedItemID, onOpenItem: onOpenItem)
+                        DayPreviewPanel(cell: cell, config: config, interactive: pinned, selectedItemID: selectedItemID, onOpenItem: onOpenItem, onRowHover: onRowHover)
+                            .onHover { inside in onPanelHover(inside) }
                             .offset(x: x, y: rect.maxY + 4)
                             .allowsHitTesting(pinned)
                     }
@@ -472,6 +575,7 @@ struct DayPreviewPanel: View {
     let interactive: Bool
     var selectedItemID: String?
     var onOpenItem: (CalendarItem) -> Void
+    var onRowHover: (String?) -> Void = { _ in }
 
     static let maxRows = 12
 
@@ -522,6 +626,7 @@ struct DayPreviewPanel: View {
             }
             .buttonStyle(.plain)
             .help(L.t("Open in Calendar", "In Kalender öffnen"))
+            .onHover { inside in onRowHover(inside ? entry.item.id : nil) }
         } else {
             rowContent(entry)
         }
