@@ -67,19 +67,29 @@ jobs:
           mkdir -p snapshots
           shot() { sleep 1.5; screencapture -x "snapshots/$1.png" || echo "screencapture failed for $1"; }
           keys() { osascript -e "tell application \"System Events\" to $1" || echo "could not send: $1"; }
-          open "$APP" --args -ACYVOSampleData YES -ACYVOYear 2027
+          # Counts SwiftUI's "Publishing changes from within view updates" runtime warnings so far.
+          warns() { echo "runtime warnings after $1: $(grep -c 'Publishing changes' "$PWD/app-console.log" 2>/dev/null || true)"; }
+          swiftc -O .ci/mouse.swift -o /tmp/mouse || echo "could not build mouse helper"
+          open --env OS_ACTIVITY_DT_MODE=YES --stdout "$PWD/app-console.log" --stderr "$PWD/app-console.log" "$APP" --args -ACYVOSampleData YES -ACYVOYear 2027
           sleep 12
           if pgrep -x ACYVO > /dev/null; then echo "app is running"; else echo "app is NOT running"; fi
           shot 20-app-start
+          warns "launch"
           keys 'key code 124'
           shot 21-after-right-arrow
           keys 'key code 123'
-          swiftc -O .ci/mouse.swift -o /tmp/mouse || echo "could not build mouse helper"
+          warns "arrow keys"
+          for y in 110 170 230 290 350 410 470 530; do /tmp/mouse move 420 $y; /tmp/mouse move 660 $y; /tmp/mouse move 900 $y; done
+          warns "hover sweep"
           /tmp/mouse move 563 368 || echo "mouse move failed"
           shot 22-hover
           /tmp/mouse click 563 368 || echo "mouse click failed"
           /tmp/mouse move 700 600 || true
-          shot 23-pinned
+          shot 23-clicked-entry
+          /tmp/mouse click 590 407 || true
+          /tmp/mouse move 700 600 || true
+          shot 23b-clicked-empty-day
+          warns "clicks"
           keys 'keystroke "f" using command down'
           sleep 1.5
           keys 'keystroke "kino"'
@@ -87,14 +97,20 @@ jobs:
           keys 'key code 53'
           sleep 0.5
           keys 'key code 53'
-          shot 24b-after-escape
+          warns "search"
           keys 'keystroke "d" using command down'
           shot 25-all-day-only
           keys 'keystroke "d" using command down'
           keys 'keystroke "r" using command down'
           shot 26-rolling
+          warns "all-day and rolling"
+          /tmp/mouse click 66 216 || true
+          sleep 1
+          /tmp/mouse click 66 216 || true
+          warns "calendar toggle"
           if pgrep -x ACYVO > /dev/null; then echo "app still running"; else echo "app has QUIT"; fi
           pkill -x ACYVO || true
+          grep -v "linkd\|AppIntents" app-console.log | sort | uniq -c | sort -rn | head -15 || true
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i acyvo || echo "no crash reports"
 
       # Results also go to a throwaway branch (one commit, overwritten each run) so they can be fetched with git.
@@ -104,7 +120,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           mkdir -p /tmp/results
-          cp -R snapshots package-build.log xcodebuild.log /tmp/results/ 2>/dev/null || true
+          cp -R snapshots package-build.log xcodebuild.log app-console.log /tmp/results/ 2>/dev/null || true
           cd /tmp/results
           echo "$GITHUB_SHA" > commit.txt
           git init -q -b ci-results

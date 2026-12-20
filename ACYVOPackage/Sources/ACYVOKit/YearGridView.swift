@@ -8,6 +8,11 @@ struct GridMetrics {
     static let minColumnWidth: CGFloat = 86
     static let minRowHeight: CGFloat = 19
     static let rows = 31
+    /// Multi-day events are thin stripes in fixed lanes at the left of each cell.
+    static let stripeWidth: CGFloat = 5
+    static let stripeGap: CGFloat = 2
+    static let slotSpacing: CGFloat = 3
+    static let maxLanes = 4
 
     let size: CGSize
     let columns: Int
@@ -29,9 +34,6 @@ struct GridMetrics {
 
     var fontSize: CGFloat { min(12, max(9.5, rowHeight * 0.5)) }
     var labelWidth: CGFloat { fontSize * 1.75 }
-    /// Wider columns may show three titles per day instead of two.
-    var maxLabeled: Int { columnWidth >= 200 ? 3 : 2 }
-
     func cellRect(column: Int, day: Int) -> CGRect {
         CGRect(
             x: GridMetrics.dayColumnWidth + CGFloat(column) * columnWidth,
@@ -39,17 +41,6 @@ struct GridMetrics {
             width: columnWidth,
             height: rowHeight
         )
-    }
-}
-
-extension View {
-    @ViewBuilder
-    func slotWidth(narrow: Bool, width: CGFloat) -> some View {
-        if narrow {
-            self.frame(width: width)
-        } else {
-            self.frame(maxWidth: .infinity)
-        }
     }
 }
 
@@ -123,7 +114,8 @@ struct YearGridView: View {
                                 metrics: metrics,
                                 config: config,
                                 hover: hover,
-                                onOpenDay: onOpenDay
+                                onOpenDay: onOpenDay,
+                                onOpenItem: onOpenItem
                             )
                         } else {
                             theme.invalidBackground
@@ -136,28 +128,35 @@ struct YearGridView: View {
     }
 }
 
-/// One day: weekday (or week number), up to a few entries, and "+n" for the rest.
+/// One day: weekday (or week number), stripes for multi-day events, as many titles as fit, and "+n".
 struct DayCellView: View {
     let cell: DayCell
     let metrics: GridMetrics
     let config: GridConfig
     let hover: HoverState?
     var onOpenDay: (DayKey) -> Void
+    var onOpenItem: (CalendarItem) -> Void
 
     var body: some View {
         let theme = config.theme
-        let presentation = cell.presentation(maxLabeled: metrics.maxLabeled, maxLanes: 2)
+        let presentation = cell.presentation(maxLanes: GridMetrics.maxLanes)
+        let shownCount = labelCount(presentation)
+        let labels = Array(presentation.labelCandidates.prefix(shownCount))
+        let hidden = presentation.hiddenCount(showing: shownCount)
         let hasMatch = config.matchIDs != nil && cell.entries.contains { config.isMatch($0.item) }
         let dimmed = config.dimPast && cell.isPast && !hasMatch
-        let hiddenMatch = hasHiddenMatch(presentation)
+        let hiddenMatch = hasHiddenMatch(presentation, labels: labels)
 
-        HStack(spacing: 3) {
-            label
-            ForEach(presentation.slots) { slot in
-                slotView(slot)
+        HStack(spacing: GridMetrics.slotSpacing) {
+            weekdayLabel
+            if !presentation.lanes.isEmpty {
+                lanesView(presentation.lanes)
             }
-            if presentation.hiddenCount > 0 {
-                Text("+" + String(presentation.hiddenCount))
+            ForEach(labels) { label in
+                labelView(label)
+            }
+            if hidden > 0 {
+                Text("+" + String(hidden))
                     .font(.system(size: metrics.fontSize - 1, weight: .bold).monospacedDigit())
                     .foregroundStyle(hiddenMatch ? theme.accent : theme.secondaryText)
                     .lineLimit(1)
@@ -199,20 +198,66 @@ struct DayCellView: View {
         }
         .onTapGesture {
             guard let hover else { return }
-            hover.pinned = hover.pinned == cell.key ? nil : cell.key
+            let wasPinnedHere = hover.pinned == cell.key && hover.selectedItemID == nil
+            hover.selectedItemID = nil
+            hover.pinned = wasPinnedHere ? nil : cell.key
         }
     }
 
-    private func hasHiddenMatch(_ presentation: CellPresentation) -> Bool {
-        guard let ids = config.matchIDs else { return false }
-        let shown = Set(presentation.slots.compactMap { $0.entry?.item.id })
-        return cell.entries.contains { ids.contains($0.item.id) && !shown.contains($0.item.id) }
+    // MARK: Fitting
+
+    private func lanesWidth(_ count: Int) -> CGFloat {
+        guard count > 0 else { return 0 }
+        return CGFloat(count) * GridMetrics.stripeWidth + CGFloat(count - 1) * GridMetrics.stripeGap
     }
 
+    /// How many titles to draw in this cell, so each one stays readable.
+    private func labelCount(_ presentation: CellPresentation) -> Int {
+        var available = metrics.columnWidth - 7 - metrics.labelWidth - GridMetrics.slotSpacing
+        if !presentation.lanes.isEmpty {
+            available -= lanesWidth(presentation.lanes.count) + GridMetrics.slotSpacing
+        }
+        return LabelFitter.count(
+            titles: presentation.labelCandidates.map { $0.title },
+            available: Double(available),
+            fontSize: Double(metrics.fontSize),
+            decoration: 9,
+            spacing: Double(GridMetrics.slotSpacing),
+            otherHidden: presentation.hiddenLaneCount
+        )
+    }
+
+    private func hasHiddenMatch(_ presentation: CellPresentation, labels: [CellLabel]) -> Bool {
+        guard let ids = config.matchIDs else { return false }
+        var visible = Set(labels.map { $0.entry.item.id })
+        for entry in presentation.lanes {
+            if let entry {
+                visible.insert(entry.item.id)
+            }
+        }
+        return cell.entries.contains { ids.contains($0.item.id) && !visible.contains($0.item.id) }
+    }
+
+    // MARK: Clicking an entry
+
+    /// Click on an entry: pin the day's preview with that entry highlighted. Click again to close.
+    private func select(_ entry: DayEntry) {
+        guard let hover else { return }
+        if hover.pinned == cell.key && hover.selectedItemID == entry.item.id {
+            hover.pinned = nil
+            hover.selectedItemID = nil
+        } else {
+            hover.selectedItemID = entry.item.id
+            hover.pinned = cell.key
+        }
+    }
+
+    // MARK: Pieces
+
     @ViewBuilder
-    private var label: some View {
+    private var weekdayLabel: some View {
         if config.showWeekNumbers && cell.isWeekStart {
-            // Mondays show the week number as a small badge instead of the weekday.
+            // The first day of a week shows the week number as a small badge instead of the weekday.
             Text(String(cell.weekOfYear))
                 .font(.system(size: metrics.fontSize - 2, weight: .semibold).monospacedDigit())
                 .foregroundStyle(config.theme.primaryText)
@@ -232,57 +277,96 @@ struct DayCellView: View {
         }
     }
 
-    @ViewBuilder
-    private func slotView(_ slot: CellSlot) -> some View {
-        if let entry = slot.entry {
-            switch slot.kind {
-            case .bar:
-                barView(entry: entry, showsLabel: slot.showsLabel, narrow: slot.isNarrow, multiDay: true)
-            case .item:
-                if entry.style == .bar {
-                    barView(entry: entry, showsLabel: true, narrow: false, multiDay: false)
+    /// Thin stripes, one per lane. A lane keeps its position for the whole length of its event.
+    private func lanesView(_ lanes: [DayEntry?]) -> some View {
+        HStack(spacing: GridMetrics.stripeGap) {
+            ForEach(Array(lanes.enumerated()), id: \.offset) { pair in
+                if let entry = pair.element {
+                    stripe(entry)
                 } else {
-                    itemView(entry: entry)
+                    Color.clear.frame(width: GridMetrics.stripeWidth)
                 }
-            case .spacer:
-                Color.clear.slotWidth(narrow: slot.isNarrow, width: 8)
             }
-        } else {
-            Color.clear.slotWidth(narrow: slot.isNarrow, width: 8)
         }
     }
 
-    private func barView(entry: DayEntry, showsLabel: Bool, narrow: Bool, multiDay: Bool) -> some View {
+    private var verticalInset: CGFloat {
+        max(2, (metrics.rowHeight - metrics.fontSize - 6) / 2)
+    }
+
+    private func stripe(_ entry: DayEntry) -> some View {
+        let color = Color(rgb: EventPalette.marker(for: config.color(for: entry.item), dark: config.dark))
+        let radius = GridMetrics.stripeWidth / 2
+        return UnevenRoundedRectangle(
+            topLeadingRadius: entry.isFirstDay ? radius : 0,
+            bottomLeadingRadius: entry.isLastDay ? radius : 0,
+            bottomTrailingRadius: entry.isLastDay ? radius : 0,
+            topTrailingRadius: entry.isFirstDay ? radius : 0
+        )
+        .fill(color)
+        .frame(width: GridMetrics.stripeWidth)
+        .padding(.top, entry.isFirstDay ? verticalInset : 0)
+        .padding(.bottom, entry.isLastDay ? verticalInset : 0)
+        .opacity(config.isMatch(entry.item) ? 1 : 0.16)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { onOpenItem(entry.item) }
+        .onTapGesture { select(entry) }
+    }
+
+    @ViewBuilder
+    private func labelView(_ label: CellLabel) -> some View {
+        switch label.kind {
+        case .multiDayStart:
+            pill(label.entry)
+        case .multiDayContinued:
+            continuedTitle(label.entry)
+        case .entry:
+            if label.entry.style == .bar {
+                pill(label.entry)
+            } else {
+                itemView(label.entry)
+            }
+        }
+    }
+
+    /// Filled pill with the title: all-day events and the first day of multi-day events.
+    /// It stretches, so it uses the whole cell when nothing else is in it.
+    private func pill(_ entry: DayEntry) -> some View {
         let color = config.color(for: entry.item)
         let fill = Color(rgb: EventPalette.fill(for: color, dark: config.dark))
         let textColor = Color(rgb: EventPalette.text(for: color, dark: config.dark))
-        let roundTop = !multiDay || entry.isFirstDay
-        let roundBottom = !multiDay || entry.isLastDay
-        let inset = max(2, (metrics.rowHeight - metrics.fontSize - 6) / 2)
-        return UnevenRoundedRectangle(
-            topLeadingRadius: roundTop ? 3 : 0,
-            bottomLeadingRadius: roundBottom ? 3 : 0,
-            bottomTrailingRadius: roundBottom ? 3 : 0,
-            topTrailingRadius: roundTop ? 3 : 0
-        )
-        .fill(fill)
-        .overlay(alignment: .leading) {
-            if showsLabel {
+        return RoundedRectangle(cornerRadius: 3)
+            .fill(fill)
+            .overlay(alignment: .leading) {
                 Text(entry.item.title)
                     .font(.system(size: metrics.fontSize, weight: .medium))
                     .foregroundStyle(textColor)
                     .lineLimit(1)
                     .padding(.horizontal, 4)
             }
-        }
-        .clipped()
-        .padding(.top, roundTop ? inset : 0)
-        .padding(.bottom, roundBottom ? inset : 0)
-        .slotWidth(narrow: narrow, width: 8)
-        .opacity(config.isMatch(entry.item) ? 1 : 0.16)
+            .clipped()
+            .padding(.vertical, verticalInset)
+            .frame(maxWidth: .infinity)
+            .opacity(config.isMatch(entry.item) ? 1 : 0.16)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { onOpenItem(entry.item) }
+            .onTapGesture { select(entry) }
     }
 
-    private func itemView(entry: DayEntry) -> some View {
+    /// Title of a running multi-day event, repeated at the top of a month. No pill: it did not start here.
+    private func continuedTitle(_ entry: DayEntry) -> some View {
+        let color = Color(rgb: EventPalette.label(for: config.color(for: entry.item), dark: config.dark))
+        return Text(entry.item.title)
+            .font(.system(size: metrics.fontSize, weight: .medium))
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .opacity(config.isMatch(entry.item) ? 1 : 0.16)
+            .contentShape(Rectangle())
+            .onTapGesture(count: 2) { onOpenItem(entry.item) }
+            .onTapGesture { select(entry) }
+    }
+
+    private func itemView(_ entry: DayEntry) -> some View {
         let color = config.color(for: entry.item)
         let marker = Color(rgb: EventPalette.marker(for: color, dark: config.dark))
         let diameter = max(5, metrics.fontSize * 0.55)
@@ -302,6 +386,9 @@ struct DayCellView: View {
                 .lineLimit(1)
         }
         .opacity(config.isMatch(entry.item) ? 1 : 0.16)
+        .contentShape(Rectangle())
+        .onTapGesture(count: 2) { onOpenItem(entry.item) }
+        .onTapGesture { select(entry) }
     }
 }
 
@@ -320,6 +407,7 @@ struct LivePreviewOverlay: View {
             PreviewPlacement(
                 day: key,
                 pinned: hover.pinned != nil,
+                selectedItemID: hover.pinned != nil ? hover.selectedItemID : nil,
                 layout: layout,
                 metrics: metrics,
                 config: config,
@@ -333,6 +421,7 @@ struct LivePreviewOverlay: View {
 struct PreviewPlacement: View {
     let day: DayKey
     let pinned: Bool
+    var selectedItemID: String?
     let layout: YearLayout
     let metrics: GridMetrics
     let config: GridConfig
@@ -361,13 +450,13 @@ struct PreviewPlacement: View {
                     if showPanel && above {
                         VStack(spacing: 0) {
                             Spacer(minLength: 0)
-                            DayPreviewPanel(cell: cell, config: config, interactive: pinned, onOpenItem: onOpenItem)
+                            DayPreviewPanel(cell: cell, config: config, interactive: pinned, selectedItemID: selectedItemID, onOpenItem: onOpenItem)
                         }
                         .frame(width: PreviewPlacement.panelWidth, height: max(0, rect.minY - 4), alignment: .bottom)
                         .offset(x: x, y: 0)
                         .allowsHitTesting(pinned)
                     } else if showPanel {
-                        DayPreviewPanel(cell: cell, config: config, interactive: pinned, onOpenItem: onOpenItem)
+                        DayPreviewPanel(cell: cell, config: config, interactive: pinned, selectedItemID: selectedItemID, onOpenItem: onOpenItem)
                             .offset(x: x, y: rect.maxY + 4)
                             .allowsHitTesting(pinned)
                     }
@@ -381,6 +470,7 @@ struct DayPreviewPanel: View {
     let cell: DayCell
     let config: GridConfig
     let interactive: Bool
+    var selectedItemID: String?
     var onOpenItem: (CalendarItem) -> Void
 
     static let maxRows = 12
@@ -475,6 +565,13 @@ struct DayPreviewPanel: View {
                 .lineLimit(1)
                 .fixedSize()
         }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 2)
+        .background(
+            RoundedRectangle(cornerRadius: 5)
+                .fill(theme.accent.opacity(entry.item.id == selectedItemID ? 0.22 : 0))
+        )
+        .padding(.horizontal, -4)
         .contentShape(Rectangle())
         .opacity(config.isMatch(entry.item) ? 1 : 0.45)
     }

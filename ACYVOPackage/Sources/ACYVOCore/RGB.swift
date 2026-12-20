@@ -88,13 +88,22 @@ public enum EventPalette {
         return result
     }
 
-    /// Solid marker colour (dots, circles, swatches) that stays visible on the page background.
+    /// Solid marker colour (dots, circles, stripes, swatches) that stays visible on the page background.
     public static func marker(for color: RGB, dark: Bool) -> RGB {
+        adjusted(color, dark: dark, minimumContrast: 3.0)
+    }
+
+    /// Colour for a title written directly on the page background (no pill behind it).
+    public static func label(for color: RGB, dark: Bool) -> RGB {
+        adjusted(color, dark: dark, minimumContrast: 4.5)
+    }
+
+    private static func adjusted(_ color: RGB, dark: Bool, minimumContrast: Double) -> RGB {
         let background = dark ? darkBackground : lightBackground
         let target: RGB = dark ? .white : .black
         var result = color
         var steps = 0
-        while RGB.contrast(result, background) < 3.0 && steps < 12 {
+        while RGB.contrast(result, background) < minimumContrast && steps < 16 {
             result = result.mixed(with: target, amount: 0.15)
             steps += 1
         }

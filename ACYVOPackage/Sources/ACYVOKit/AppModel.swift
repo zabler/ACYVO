@@ -8,6 +8,8 @@ import ACYVOCore
 final class HoverState: ObservableObject {
     @Published var hovered: DayKey?
     @Published var pinned: DayKey?
+    /// The entry that was clicked directly; highlighted in the pinned preview.
+    @Published var selectedItemID: String?
 }
 
 /// Calendars of one account, as shown in the sidebar.
@@ -204,7 +206,7 @@ public final class AppModel: ObservableObject {
         case .calendarYear:
             return String(start.year)
         case .rolling:
-            return formatting.shortMonthWithYear(start) + " – " + formatting.shortMonthWithYear(start.adding(months: 11))
+            return formatting.shortMonthFullYear(start) + " – " + formatting.shortMonthFullYear(start.adding(months: 11))
         }
     }
 
@@ -251,7 +253,8 @@ public final class AppModel: ObservableObject {
             dark: dark,
             rolling: mode == .rolling,
             showWeekNumbers: showWeekNumbers,
-            dimPast: dimPast,
+            // A year that lies completely in the past is not dimmed: there is nothing to set it apart from.
+            dimPast: dimPast && layout.lastDay >= today,
             matchIDs: matchIDs,
             colors: colors,
             calendarTitles: titles,

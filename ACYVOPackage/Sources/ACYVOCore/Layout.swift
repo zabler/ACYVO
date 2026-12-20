@@ -42,32 +42,100 @@ public struct DayEntry: Identifiable, Hashable, Sendable {
     }
 }
 
-/// One horizontal slot inside a day cell.
-public struct CellSlot: Identifiable, Hashable, Sendable {
+/// A title drawn inside a day cell.
+public struct CellLabel: Identifiable, Hashable, Sendable {
     public enum Kind: Sendable {
-        /// Multi-day bar in its lane.
-        case bar
-        /// Empty lane kept free so bars in higher lanes stay in place.
-        case spacer
-        /// Single-day entry (all-day, timed or reminder).
-        case item
+        /// First day of an event that runs over several days: filled pill.
+        case multiDayStart
+        /// A multi-day event repeated at the top of a month column: plain coloured text.
+        case multiDayContinued
+        /// A single-day entry; drawn by its `style` (all-day pill, dot or circle).
+        case entry
     }
 
     public let kind: Kind
-    public let entry: DayEntry?
-    public let showsLabel: Bool
-    public let isNarrow: Bool
-    public let id: String
+    public let entry: DayEntry
+
+    public var id: String { entry.id }
+    public var title: String { entry.item.title }
 }
 
-/// What a day cell shows after applying the "at most N visible" rule.
+/// What a day cell shows: lane stripes for multi-day events, a few titles, and a count of the rest.
 public struct CellPresentation: Hashable, Sendable {
-    public let slots: [CellSlot]
-    public let hiddenCount: Int
+    /// Index = lane. `nil` is a free lane that stays empty so the stripes of other lanes keep their place.
+    public let lanes: [DayEntry?]
+    /// Titles that may be drawn, most important first. The view shows as many as fit.
+    public let labelCandidates: [CellLabel]
+    /// Multi-day events in lanes beyond the ones drawn.
+    public let hiddenLaneCount: Int
 
-    /// True when at least one bar or free lane stretches to fill the cell.
-    public var hasFlexibleSlot: Bool {
-        slots.contains { !$0.isNarrow && ($0.kind != .item || $0.entry?.style == .bar) }
+    /// How many entries stay without a visible trace or title when only `shown` titles are drawn.
+    public func hiddenCount(showing shown: Int) -> Int {
+        let untitled = labelCandidates.dropFirst(max(0, shown)).filter { $0.kind != .multiDayContinued }.count
+        return hiddenLaneCount + untitled
+    }
+}
+
+/// Decides how many titles fit into a cell, so nothing is squeezed down to "…".
+public enum LabelFitter {
+    /// Rough text width; exact layout is left to the view, this only decides how many titles to try.
+    public static func estimatedWidth(of text: String, fontSize: Double) -> Double {
+        var width = 0.0
+        for scalar in text.unicodeScalars {
+            if scalar.value >= 0x2190 {
+                width += fontSize * 1.15
+            } else if scalar.properties.isUppercase {
+                width += fontSize * 0.68
+            } else if scalar == " " || scalar == "." || scalar == "," || scalar == "i" || scalar == "l" {
+                width += fontSize * 0.3
+            } else {
+                width += fontSize * 0.56
+            }
+        }
+        return width
+    }
+
+    /// - Parameters:
+    ///   - titles: candidate titles, most important first.
+    ///   - available: width left for titles and the "+n" counter.
+    ///   - decoration: width of the marker or padding that comes with each title.
+    ///   - otherHidden: entries that are hidden regardless of how many titles are shown.
+    /// - Returns: how many titles to draw. The first one is always drawn when there is any.
+    public static func count(
+        titles: [String],
+        available: Double,
+        fontSize: Double,
+        decoration: Double,
+        spacing: Double,
+        otherHidden: Int,
+        maximum: Int = 3
+    ) -> Int {
+        guard !titles.isEmpty else { return 0 }
+        let counterWidth = fontSize * 1.9
+        let minimumText = fontSize * 3.2
+        var best = 1
+        var n = min(maximum, titles.count)
+        while n > 1 {
+            let needsCounter = otherHidden > 0 || n < titles.count
+            var room = available - (needsCounter ? counterWidth + spacing : 0)
+            var fits = true
+            for (index, title) in titles.prefix(n).enumerated() {
+                let full = estimatedWidth(of: title, fontSize: fontSize)
+                // The last title may be cut short; the ones before it should fit completely.
+                let wanted = index == n - 1 ? min(full, minimumText) : full
+                room -= wanted + decoration + (index > 0 ? spacing : 0)
+                if room < 0 {
+                    fits = false
+                    break
+                }
+            }
+            if fits {
+                best = n
+                break
+            }
+            n -= 1
+        }
+        return best
     }
 }
 
@@ -85,57 +153,42 @@ public struct DayCell: Identifiable, Sendable {
 
     public var id: DayKey { key }
 
-    /// - Parameters:
-    ///   - maxLabeled: how many entries may show a title.
-    ///   - maxLanes: how many multi-day lanes are drawn; bars in higher lanes count as hidden.
-    public func presentation(maxLabeled: Int = 2, maxLanes: Int = 2) -> CellPresentation {
+    /// - Parameter maxLanes: how many multi-day lanes are drawn as stripes; events in higher lanes count as hidden.
+    public func presentation(maxLanes: Int = 4) -> CellPresentation {
         let multi = entries.filter { $0.lane != nil }
         let shownMulti = multi.filter { ($0.lane ?? 0) < maxLanes }
         let singles = entries.filter { $0.lane == nil }
 
-        // A multi-day bar gets its title on its first day and at the top of every month column.
-        var budget = max(0, maxLabeled)
-        var labeledIDs = Set<String>()
-        for entry in shownMulti where entry.isFirstDay || key.day == 1 {
-            if budget > 0 {
-                labeledIDs.insert(entry.id)
-                budget -= 1
-            }
-        }
-        let shownSingles = Array(singles.prefix(budget))
-        // Bars sharing a day with other bars split the width evenly; they only shrink to a
-        // stripe when single-day entries need the room for their titles.
-        let hasSingles = !shownSingles.isEmpty
-
-        var slots: [CellSlot] = []
+        var lanes: [DayEntry?] = []
         if let top = shownMulti.compactMap({ $0.lane }).max() {
-            for lane in 0...top {
-                if let entry = shownMulti.first(where: { $0.lane == lane }) {
-                    let labeled = labeledIDs.contains(entry.id)
-                    slots.append(CellSlot(
-                        kind: .bar,
-                        entry: entry,
-                        showsLabel: labeled,
-                        isNarrow: labeled ? false : hasSingles,
-                        id: entry.id
-                    ))
-                } else {
-                    slots.append(CellSlot(
-                        kind: .spacer,
-                        entry: nil,
-                        showsLabel: false,
-                        isNarrow: hasSingles,
-                        id: "spacer-\(lane)@" + key.description
-                    ))
+            lanes = Array(repeating: nil, count: top + 1)
+            for entry in shownMulti {
+                if let lane = entry.lane {
+                    lanes[lane] = entry
                 }
             }
         }
-        for entry in shownSingles {
-            slots.append(CellSlot(kind: .item, entry: entry, showsLabel: true, isNarrow: false, id: entry.id))
+
+        // Titles, most important first: events starting today, then single-day entries,
+        // then (only at the top of a month) events that are already running.
+        var candidates: [CellLabel] = []
+        for entry in shownMulti where entry.isFirstDay {
+            candidates.append(CellLabel(kind: .multiDayStart, entry: entry))
+        }
+        for entry in singles {
+            candidates.append(CellLabel(kind: .entry, entry: entry))
+        }
+        if key.day == 1 {
+            for entry in shownMulti where !entry.isFirstDay {
+                candidates.append(CellLabel(kind: .multiDayContinued, entry: entry))
+            }
         }
 
-        let hidden = (multi.count - shownMulti.count) + (singles.count - shownSingles.count)
-        return CellPresentation(slots: slots, hiddenCount: hidden)
+        return CellPresentation(
+            lanes: lanes,
+            labelCandidates: candidates,
+            hiddenLaneCount: multi.count - shownMulti.count
+        )
     }
 }
 

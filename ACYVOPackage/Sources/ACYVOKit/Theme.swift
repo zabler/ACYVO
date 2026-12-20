@@ -89,13 +89,22 @@ struct Formatting {
         return monthNames.indices.contains(i) ? monthNames[i] : String(ym.month)
     }
 
-    /// Short month plus two-digit year, e.g. "Dez 26".
-    func shortMonthWithYear(_ ym: YearMonth) -> String {
+    private func shortMonth(_ ym: YearMonth) -> String {
         let i = ym.month - 1
         var name = shortMonthNames.indices.contains(i) ? shortMonthNames[i] : String(ym.month)
         if name.hasSuffix(".") { name.removeLast() }
-        let yy = ym.year % 100
-        return name + " " + (yy < 10 ? "0" : "") + String(yy)
+        return name
+    }
+
+    /// Short month plus abbreviated year, e.g. "Dez ’26". The apostrophe keeps it from reading as a day.
+    func shortMonthWithYear(_ ym: YearMonth) -> String {
+        let yy = ((ym.year % 100) + 100) % 100
+        return shortMonth(ym) + " ’" + (yy < 10 ? "0" : "") + String(yy)
+    }
+
+    /// Short month plus full year, e.g. "Dez 2026".
+    func shortMonthFullYear(_ ym: YearMonth) -> String {
+        shortMonth(ym) + " " + String(ym.year)
     }
 
     /// Two-letter weekday, e.g. "Mo". `weekday` is 1 = Sunday ... 7 = Saturday.
