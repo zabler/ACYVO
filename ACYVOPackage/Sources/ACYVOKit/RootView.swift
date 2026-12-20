@@ -156,10 +156,20 @@ public struct RootView: View {
 @MainActor
 enum SearchFocus {
     static func focusSearchField() {
-        guard let window = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first,
-              let root = window.contentView?.superview ?? window.contentView,
-              let field = firstSearchField(in: root) else { return }
-        window.makeFirstResponder(field)
+        guard let window = NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.windows.first else { return }
+        // The toolbar's own search item knows how to expand itself in narrow windows.
+        if let items = window.toolbar?.items {
+            for item in items {
+                if let search = item as? NSSearchToolbarItem {
+                    search.beginSearchInteraction()
+                    return
+                }
+            }
+        }
+        if let root = window.contentView?.superview ?? window.contentView,
+           let field = firstSearchField(in: root) {
+            window.makeFirstResponder(field)
+        }
     }
 
     private static func firstSearchField(in view: NSView) -> NSTextField? {

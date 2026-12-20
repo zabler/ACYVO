@@ -81,9 +81,13 @@ jobs:
           /tmp/mouse move 700 600 || true
           shot 23-pinned
           keys 'keystroke "f" using command down'
+          sleep 1.5
           keys 'keystroke "kino"'
           shot 24-search
           keys 'key code 53'
+          sleep 0.5
+          keys 'key code 53'
+          shot 24b-after-escape
           keys 'keystroke "d" using command down'
           shot 25-all-day-only
           keys 'keystroke "d" using command down'
