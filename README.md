@@ -8,15 +8,18 @@ ACYVO only reads. It never creates, changes or deletes events or reminders; edit
 
 - **Year grid:** twelve month columns, 31 day rows, weekends shaded, today outlined.
 - **Live data:** events and reminders come straight from the system calendar store (iCloud, Exchange, Google, subscriptions) in their calendar colours, and update when something changes.
-- **Entries at a glance:** everything that lasts the whole day is a vertical bar with its title in the calendar's colour. A single all-day event has a short bar, one row high; an event over several days has a thin stripe in a fixed lane down the column, with the title on its first day only. Timed events are a dot with the title, reminders with a due date an open circle.
-- **Busy days:** each day shows as many titles as fit readably (usually one or two, up to three on wide windows) and "+n" for the rest. Up to four multi-day stripes are drawn side by side.
+- **Entries, as in Apple Calendar's month view:**
+  - All-day events, one day or several: title on a background in the calendar's colour, plus a bar at the side that is as long as the event. Events over several days keep a fixed lane down the column and show their title on the first day only.
+  - Timed events: thin bar in the calendar's colour, title in normal text.
+  - Reminders with a due date: open circle in the list's colour, title in normal text.
+- **Busy days:** titles are shown in the order multi-day, all-day, timed, reminder, as many as fit readably. The bar of every all-day event is always drawn; only timed events and reminders are ever folded into "+n".
 - **Preview:** point at a day and a list of everything on it opens beside it. Move the pointer into the list and it stays open; click an entry there to open it in Apple Calendar or Reminders. It closes when the pointer leaves the day and the list.
 - **Which stripe is which:** pointing at a stripe, a title or a row in the preview highlights that event's stripe along its whole length. Click an entry to keep it marked; click the free part of a day or press Esc to clear. Double-click an entry to open it, or the free part of a day to open that day.
 - **Calendar filter:** show or hide calendars and reminder lists in the sidebar. Save selections as calendar sets.
 - **Search:** type in the search field to highlight matching titles and locations and fade everything else.
 - **All-day only:** hides timed events and reminders, leaving trips, holidays and deadlines.
 - **Rolling view:** twelve months starting at the current month instead of January to December.
-- **Week numbers, dimmed past days:** both can be switched off under Options.
+- **Week numbers, dimmed past days:** both can be switched on and off in the View menu or under Options in the toolbar.
 - **PDF export:** the current grid as a one-page landscape PDF in A4 or A3.
 
 The interface is German when macOS is set to German, English otherwise.
@@ -31,6 +34,7 @@ The interface is German when macOS is set to German, English otherwise.
 | ⌘F | Search |
 | ⌘D | All-day only |
 | ⌘R | Rolling view |
+| ⇧⌘P | Dim past days on / off |
 | ⌘E | Export PDF (A4) |
 | ⌘[ / ⌘] / ⌘T | Previous / next / today from anywhere |
 

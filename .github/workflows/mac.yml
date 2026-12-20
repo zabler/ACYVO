@@ -74,6 +74,7 @@ jobs:
           sleep 12
           if pgrep -x ACYVO > /dev/null; then echo "app is running"; else echo "app is NOT running"; fi
           shot 20-app-start
+          echo "View menu: $(osascript -e 'tell application "System Events" to tell process "ACYVO" to get name of every menu item of menu 1 of menu bar item "View" of menu bar 1' 2>&1)"
           warns "launch"
           keys 'key code 124'
           shot 21-after-right-arrow
