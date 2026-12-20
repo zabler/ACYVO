@@ -143,6 +143,17 @@ jobs:
           grep -v "linkd\|AppIntents" app-console.log | sort | uniq -c | sort -rn | head -15 || true
           ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i acyvo || echo "no crash reports"
 
+      - name: Build release app and disk image with the scripts
+        if: steps.mode.outputs.mode == 'full'
+        run: |
+          ./scripts/build-app.sh
+          ./scripts/make-dmg.sh
+          ls -la dist
+          ls dist/ACYVO.app/Contents/Resources
+          hdiutil verify dist/*.dmg 2>&1 | tail -2
+          codesign --verify --deep --strict dist/ACYVO.app && echo "signature ok"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" -c "Print :CFBundleIconName" dist/ACYVO.app/Contents/Info.plist || true
+
       # Results also go to a throwaway branch (one commit, overwritten each run) so they can be fetched with git.
       - name: Push results to ci-results branch
         if: always()

@@ -40,17 +40,52 @@ The interface is German when macOS is set to German, English otherwise.
 
 The plain keys (←, →, T, Esc) work while the grid has focus, so they do not interfere with typing in the search field.
 
-## Build and install
+## Install
 
-Requirements: macOS 14 or newer, Xcode 16 or newer. No third-party dependencies.
+You do not need to develop anything to use ACYVO. There are two ways, both for macOS 14 or newer.
 
-1. Clone the repository and open `ACYVO.xcodeproj`.
-2. Select the `ACYVO` scheme and press Run (⌘R).
-3. On first launch, allow access to Calendars and Reminders.
+### A. Download the disk image
 
-To keep the app: Product › Archive › Distribute App › Custom › Copy App, then drag `ACYVO.app` into Applications. Building with Product › Build and copying the app from the Products folder works too.
+1. Open the repository's **Releases** page and download `ACYVO-<version>.dmg` from the newest release.
+2. Open the disk image and drag **ACYVO** onto the **Applications** folder next to it.
+3. Start ACYVO from Applications. The first time, macOS refuses, because the app is not registered with Apple (that requires a paid developer account). Click **Done**.
+4. Open **System Settings › Privacy & Security**, scroll down to **Security** and click **Open Anyway** next to the note about ACYVO. Confirm with your password. The button is only there for about an hour after the refused start; if it is gone, start ACYVO once more.
+5. Start ACYVO again and allow access to **Calendars** and **Reminders**.
 
-Signing is set to "Sign to Run Locally", which needs no Apple account. With it, macOS may ask for calendar access again after a rebuild. Choosing your own team under Signing & Capabilities (a free Apple ID is enough) avoids that.
+Step 3 and 4 are needed once per downloaded version.
+
+### B. Build it yourself, without opening Xcode
+
+Xcode 16 or newer has to be installed, but you never have to open it.
+
+```sh
+git clone https://github.com/zabler/ACYVO.git
+cd ACYVO
+./scripts/build-app.sh --install
+```
+
+This builds the app and copies it to `/Applications/ACYVO.app`. An app built on your own Mac starts without the refusal described above. To get a newer version later, run `git pull` and the script again.
+
+### Permissions ACYVO asks for
+
+| Question from macOS | When | Why |
+| --- | --- | --- |
+| Access to Calendars | First start | To read your events. |
+| Access to Reminders | First start | To read reminders with a due date. |
+| Control "Calendar" | First double-click on the free part of a day | To make Apple Calendar jump to that day. |
+
+After rebuilding the app yourself, macOS may ask these again, because every build counts as a new app. Choosing your own team under Signing & Capabilities in Xcode (a free Apple ID is enough) avoids that.
+
+### Make your own disk image
+
+```sh
+./scripts/build-app.sh
+./scripts/make-dmg.sh      # writes dist/ACYVO-<version>.dmg
+```
+
+## Develop
+
+Open `ACYVO.xcodeproj` in Xcode 16 or newer, select the `ACYVO` scheme and press Run (⌘R). There are no third-party dependencies.
 
 ## Privacy
 
@@ -65,7 +100,6 @@ Signing is set to "Sign to Run Locally", which needs no Apple account. With it, 
 - Only incomplete reminders with a due date are shown.
 - A timed event counts as a multi-day event only if it lasts 24 hours or longer; a party that runs past midnight stays on its start day.
 - Dates use the Gregorian calendar.
-- There is no app icon yet.
 
 ## Project layout
 
@@ -77,8 +111,9 @@ Signing is set to "Sign to Run Locally", which needs no Apple account. With it, 
 | `ACYVOPackage/Sources/ACYVOKit` | EventKit reader, app state, SwiftUI views, PDF export. |
 | `ACYVOPackage/Sources/ACYVOSnapshot` | Command-line tool that renders the grid with made-up data to PNG and PDF. |
 | `ACYVOPackage/Tests` | Unit tests for the core logic. |
+| `scripts/` | Build the app, pack a disk image, draw the icon. |
 
-## Development
+### Tests and sample data
 
 Run the logic tests:
 
@@ -101,6 +136,22 @@ Launch the app with made-up data instead of your calendars by adding the launch 
 - `Core tests` runs the unit tests on Linux on every push that touches the package.
 - `macOS build` builds the package, renders snapshots and, in `full` mode, builds the app with Xcode, launches it with sample data, operates it with real pointer and key events and counts SwiftUI runtime warnings. macOS runners are costly in private repositories, so it runs only when `.ci/mac-trigger` changes. The first line of that file is `snapshot` or `full`.
 - Results are attached to the run and also pushed to a throwaway `ci-results` branch that is overwritten each time.
+- `Release` runs when a version tag is pushed (see below).
+
+### Branches and releases
+
+- `main` is the released state. Do not work on it directly.
+- For a change, create a branch (`git switch -c my-change`), push it and open a pull request into `main`.
+- To publish a version: set `MARKETING_VERSION` in the Xcode project (target ACYVO › General › Version), merge into `main`, then tag that commit:
+
+  ```sh
+  git switch main && git pull
+  git tag v1.0.0
+  git push origin v1.0.0
+  ```
+
+  The `Release` workflow then builds the app, packs the disk image and attaches it to a new GitHub release. The tag has to match the version number in the project.
+- The app icon is drawn by `scripts/make_icon.py` (needs Python with `cairocffi`); run it with the path to `App/Assets.xcassets` to regenerate the images.
 
 ## Licence
 
