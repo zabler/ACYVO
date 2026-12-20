@@ -1,0 +1,36 @@
+name: Release
+
+# Pushing a version tag such as v1.0.0 builds the app, packs it into a disk image
+# and attaches that to a GitHub release.
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches the app version
+        run: |
+          VERSION=$(grep -m1 "MARKETING_VERSION" ACYVO.xcodeproj/project.pbxproj | sed 's/[^0-9.]//g')
+          echo "tag $GITHUB_REF_NAME, app version $VERSION"
+          [ "v$VERSION" = "$GITHUB_REF_NAME" ] || { echo "Tag and MARKETING_VERSION differ."; exit 1; }
+
+      - name: Build app and disk image
+        run: |
+          ./scripts/build-app.sh
+          ./scripts/make-dmg.sh
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.dmg \
+            --title "ACYVO ${GITHUB_REF_NAME#v}" \
+            --notes "Download the disk image, open it and drag ACYVO into Applications. See the README for the first launch."

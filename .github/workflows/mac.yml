@@ -1,0 +1,185 @@
+name: macOS build
+
+# macOS runners are expensive, so this only runs when .ci/mac-trigger changes.
+# First line of that file: "snapshot" (package build + rendered pictures)
+# or "full" (also tests, the Xcode app build and a launch screenshot).
+on:
+  push:
+    # Branches are checked before they are merged, so main does not run this again.
+    branches-ignore:
+      - main
+    paths:
+      - ".ci/mac-trigger"
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versions
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Read mode
+        id: mode
+        run: echo "mode=$(head -n1 .ci/mac-trigger | tr -d '[:space:]')" >> "$GITHUB_OUTPUT"
+
+      - name: Build package
+        working-directory: ACYVOPackage
+        run: swift build 2>&1 | tee ../package-build.log
+
+      - name: Render snapshots
+        working-directory: ACYVOPackage
+        run: swift run ACYVOSnapshot ../snapshots
+
+      - name: Run tests on macOS
+        if: steps.mode.outputs.mode == 'full'
+        working-directory: ACYVOPackage
+        run: swift test 2>&1 | tail -15
+
+      - name: Build app with Xcode
+        if: steps.mode.outputs.mode == 'full'
+        run: |
+          set -o pipefail
+          xcodebuild -project ACYVO.xcodeproj -scheme ACYVO -configuration Debug \
+            -derivedDataPath build/dd -destination 'platform=macOS' build 2>&1 | tee xcodebuild.log | tail -40
+
+      - name: Inspect built app
+        if: steps.mode.outputs.mode == 'full'
+        run: |
+          APP=build/dd/Build/Products/Debug/ACYVO.app
+          ls "$APP/Contents/MacOS"
+          plutil -p "$APP/Contents/Info.plist"
+          codesign -d --entitlements - "$APP" 2>&1 | head -40
+
+      # Drives the real app with a few clicks and keys and saves what the screen shows.
+      - name: Launch app with sample data and take screenshots
+        if: steps.mode.outputs.mode == 'full'
+        run: |
+          APP=build/dd/Build/Products/Debug/ACYVO.app
+          mkdir -p snapshots
+          shot() { sleep 1.5; screencapture -x "snapshots/$1.png" || echo "screencapture failed for $1"; }
+          keys() { osascript -e "tell application \"System Events\" to $1" || echo "could not send: $1"; }
+          # Counts SwiftUI's "Publishing changes from within view updates" runtime warnings so far.
+          warns() { echo "runtime warnings after $1: $(grep -c 'Publishing changes' "$PWD/app-console.log" 2>/dev/null || true)"; }
+          swiftc -O .ci/mouse.swift -o /tmp/mouse || echo "could not build mouse helper"
+          open --env OS_ACTIVITY_DT_MODE=YES --stdout "$PWD/app-console.log" --stderr "$PWD/app-console.log" "$APP" --args -ACYVOSampleData YES -ACYVOYear 2027
+          sleep 12
+          if pgrep -x ACYVO > /dev/null; then echo "app is running"; else echo "app is NOT running"; fi
+          shot 20-app-start
+          echo "View menu: $(osascript -e 'tell application "System Events" to tell process "ACYVO" to get name of every menu item of menu 1 of menu bar item "View" of menu bar 1' 2>&1)"
+          warns "launch"
+          keys 'key code 124'
+          shot 21-after-right-arrow
+          keys 'key code 123'
+          keys 'keystroke "t"'
+          sleep 1
+          keys 'key code 124'
+          sleep 2
+          warns "arrow keys and T"
+          for y in 110 170 230 290 350 410 470 530; do /tmp/mouse move 420 $y; /tmp/mouse move 660 $y; /tmp/mouse move 900 $y; done
+          warns "hover sweep"
+          /tmp/mouse move 563 368 || echo "mouse move failed"
+          shot 22-hover
+          /tmp/mouse path 563 368 650 392 250 || true
+          shot 23a-diagonal-into-preview
+          /tmp/mouse move 760 150 || true
+          shot 23b-left-preview
+          /tmp/mouse move 563 368 || true
+          sleep 0.6
+          /tmp/mouse path 563 368 563 445 300 || true
+          shot 23c-moved-down-the-column
+          /tmp/mouse move 897 300 || true
+          shot 23d-stripe-hover
+          /tmp/mouse click 897 300 || true
+          /tmp/mouse move 330 407 || true
+          shot 23e-clicked-stripe-stays-marked
+          keys 'key code 53'
+          shot 23f-after-escape
+          warns "preview, highlight and Esc"
+          keys 'keystroke "f" using command down'
+          sleep 1.5
+          keys 'keystroke "kino"'
+          shot 24-search
+          keys 'key code 53'
+          sleep 0.5
+          keys 'key code 53'
+          warns "search"
+          keys 'keystroke "d" using command down'
+          shot 25-all-day-only
+          keys 'keystroke "p" using {command down, shift down}'
+          keys 'keystroke "d" using command down'
+          keys 'keystroke "r" using command down'
+          shot 26-rolling
+          warns "all-day and rolling"
+          /tmp/mouse click 66 216 || true
+          sleep 1
+          /tmp/mouse click 66 216 || true
+          warns "calendar toggle"
+          # Last: double-click an empty day. macOS asks once whether ACYVO may control Calendar;
+          # on this throwaway test machine the helper clicks "Allow", as a person would.
+          /tmp/mouse double 330 407 || true
+          sleep 6
+          shot 27-permission-question
+          /tmp/mouse click 571 387 || true
+          sleep 5
+          shot 27b-after-first-allow
+          # Only on this test machine: with sample data ACYVO has not asked for calendar access yet,
+          # so macOS asks a second question here. With real calendars that access is already granted.
+          /tmp/mouse click 571 339 || true
+          sleep 6
+          shot 28-calendar-after-double-click
+          echo "frontmost app: $(osascript -e 'tell application "System Events" to get name of first process whose frontmost is true' 2>&1)"
+          warns "double-click"
+          if pgrep -x ACYVO > /dev/null; then echo "app still running"; else echo "app has QUIT"; fi
+          pkill -x ACYVO || true
+          grep -v "linkd\|AppIntents" app-console.log | sort | uniq -c | sort -rn | head -15 || true
+          ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i acyvo || echo "no crash reports"
+
+      - name: Build release app and disk image with the scripts
+        if: steps.mode.outputs.mode == 'full'
+        run: |
+          ./scripts/build-app.sh
+          ./scripts/make-dmg.sh
+          ls -la dist
+          ls dist/ACYVO.app/Contents/Resources
+          hdiutil verify dist/*.dmg 2>&1 | tail -2
+          codesign --verify --deep --strict dist/ACYVO.app && echo "signature ok"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" -c "Print :CFBundleIconName" dist/ACYVO.app/Contents/Info.plist || true
+
+      # Results also go to a throwaway branch (one commit, overwritten each run) so they can be fetched with git.
+      - name: Push results to ci-results branch
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/results
+          cp -R snapshots package-build.log xcodebuild.log app-console.log /tmp/results/ 2>/dev/null || true
+          cd /tmp/results
+          echo "$GITHUB_SHA" > commit.txt
+          git init -q -b ci-results
+          git add -A
+          git -c user.name="ci" -c user.email="ci@users.noreply.github.com" commit -q -m "CI results for $GITHUB_SHA"
+          git push -f "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-results
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-results
+          path: |
+            snapshots
+            package-build.log
+            xcodebuild.log
+          if-no-files-found: ignore
+          retention-days: 7
