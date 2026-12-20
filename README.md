@@ -54,13 +54,13 @@ Signing is set to "Sign to Run Locally", which needs no Apple account. With it, 
 
 ## Privacy
 
-- The app is sandboxed and its only entitlements are calendar access and saving a file you choose (for the PDF).
+- The app is sandboxed. Its entitlements are calendar access, saving a file you choose (for the PDF), and sending Apple Calendar the command "show this date". For the last one macOS asks once whether ACYVO may control Calendar.
 - It has no network access and sends nothing anywhere.
 - Your events never enter this repository; they are read on your Mac at run time.
 
 ## Known limits
 
-- Opening a specific day or entry in Apple Calendar relies on URL schemes that Apple does not document. If macOS does not accept them, ACYVO opens Calendar without jumping to the date.
+- Double-clicking the free part of a day asks Calendar to show that date, using Calendar's scripting command. Opening a single event or reminder relies on links that Apple does not document; if macOS does not accept one, ACYVO shows the event's day instead.
 - Which calendars are ticked in Apple Calendar is not available to other apps, so ACYVO keeps its own selection.
 - Only incomplete reminders with a due date are shown.
 - A timed event counts as a multi-day event only if it lasts 24 hours or longer; a party that runs past midnight stays on its start day.

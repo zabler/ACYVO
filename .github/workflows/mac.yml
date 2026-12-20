@@ -129,6 +129,11 @@ jobs:
           sleep 6
           shot 27-permission-question
           /tmp/mouse click 571 387 || true
+          sleep 5
+          shot 27b-after-first-allow
+          # Only on this test machine: with sample data ACYVO has not asked for calendar access yet,
+          # so macOS asks a second question here. With real calendars that access is already granted.
+          /tmp/mouse click 571 339 || true
           sleep 6
           shot 28-calendar-after-double-click
           echo "frontmost app: $(osascript -e 'tell application "System Events" to get name of first process whose frontmost is true' 2>&1)"

@@ -188,8 +188,7 @@ enum ExternalOpener {
         }
     }
 
-    /// Opens an entry. Events: Calendar first jumps to the event's day, then is asked to show the
-    /// event itself. Reminders open in the Reminders app.
+    /// Opens an entry: events in Calendar, reminders in the Reminders app, each through its own link.
     static func open(item: CalendarItem, calendar: Calendar) {
         if item.kind == .reminder {
             if let id = item.externalID,
@@ -201,12 +200,13 @@ enum ExternalOpener {
             }
             return
         }
-        open(day: calendar.dayKey(for: item.start))
-        // Not documented by Apple; where it works, Calendar also selects the event.
         if let id = item.externalID,
            let url = URL(string: "ical://ekevent/" + id + "?method=show&options=more"),
            NSWorkspace.shared.urlForApplication(toOpen: url) != nil {
             NSWorkspace.shared.open(url)
+        } else {
+            // No link available (for example sample data): show the event's day instead.
+            open(day: calendar.dayKey(for: item.start))
         }
     }
 
