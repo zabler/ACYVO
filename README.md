@@ -8,10 +8,10 @@ ACYVO only reads. It never creates, changes or deletes events or reminders; edit
 
 - **Year grid:** twelve month columns, 31 day rows, weekends shaded, today outlined.
 - **Live data:** events and reminders come straight from the system calendar store (iCloud, Exchange, Google, subscriptions) in their calendar colours, and update when something changes.
-- **Four kinds of entries:** all-day events are filled pills, timed events are a dot with the title, reminders with a due date are an open circle. Events that run over several days are thin stripes in fixed lanes down the column, with the title as a pill on the first day and repeated at the top of each month.
+- **Entries at a glance:** everything that lasts the whole day is a vertical bar with its title in the calendar's colour. A single all-day event has a short bar, one row high; an event over several days has a thin stripe in a fixed lane down the column, with the title on its first day only. Timed events are a dot with the title, reminders with a due date an open circle.
 - **Busy days:** each day shows as many titles as fit readably (usually one or two, up to three on wide windows) and "+n" for the rest. Up to four multi-day stripes are drawn side by side.
-- **Preview:** hover a day to see everything on it. Click a day or an entry to pin the preview so you can click inside it; it lets go by itself once the pointer leaves the day and the preview. Double-click an entry to open it in Apple Calendar or Reminders, or double-click the free part of a day to open that day.
-- **Which stripe is which:** pointing at a stripe, a title or a row in the preview highlights that event's stripe along its whole length and marks its row in the preview.
+- **Preview:** point at a day and a list of everything on it opens beside it. Move the pointer into the list and it stays open; click an entry there to open it in Apple Calendar or Reminders. It closes when the pointer leaves the day and the list.
+- **Which stripe is which:** pointing at a stripe, a title or a row in the preview highlights that event's stripe along its whole length. Click an entry to keep it marked; click the free part of a day or press Esc to clear. Double-click an entry to open it, or the free part of a day to open that day.
 - **Calendar filter:** show or hide calendars and reminder lists in the sidebar. Save selections as calendar sets.
 - **Search:** type in the search field to highlight matching titles and locations and fade everything else.
 - **All-day only:** hides timed events and reminders, leaving trips, holidays and deadlines.
@@ -27,7 +27,7 @@ The interface is German when macOS is set to German, English otherwise.
 | --- | --- |
 | ← / → | Previous / next year (or month in rolling view) |
 | T | Jump to today |
-| Esc | Close a pinned preview, clear the search |
+| Esc | Close the preview, clear the marked entry and the search |
 | ⌘F | Search |
 | ⌘D | All-day only |
 | ⌘R | Rolling view |
