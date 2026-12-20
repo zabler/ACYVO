@@ -394,7 +394,7 @@ struct DayCellView: View {
 
 // MARK: - Preview
 
-/// Follows the pointer: highlights the entry under it and shows the preview for the day it is on.
+/// Follows the pointer: shows the preview for the day it is on, with the entry under the pointer marked.
 struct LivePreviewOverlay: View {
     @ObservedObject var hover: HoverState
     let layout: YearLayout
@@ -405,13 +405,6 @@ struct LivePreviewOverlay: View {
     var body: some View {
         let emphasised = hover.emphasisedItemID
         ZStack(alignment: .topLeading) {
-            // The clicked entry stays marked while the pointer explores other entries.
-            if let selected = hover.selectedItemID, selected != hover.hoveredItemID {
-                EventHighlight(itemID: selected, layout: layout, metrics: metrics, config: config)
-            }
-            if let hovered = hover.hoveredItemID {
-                EventHighlight(itemID: hovered, layout: layout, metrics: metrics, config: config)
-            }
             if let key = hover.shown {
                 PreviewPlacement(
                     day: key,
@@ -425,76 +418,6 @@ struct LivePreviewOverlay: View {
                     onRowHover: { id in hover.hoveredItemID = id }
                 )
             }
-        }
-    }
-}
-
-/// Redraws one all-day event's stripe thicker and outlined along its whole length,
-/// so it stands out from neighbouring stripes of the same colour.
-struct EventHighlight: View {
-    let itemID: String
-    let layout: YearLayout
-    let metrics: GridMetrics
-    let config: GridConfig
-
-    private struct Segment {
-        let rect: CGRect
-        let isFirst: Bool
-        let isLast: Bool
-    }
-
-    private func segments() -> (segments: [Segment], color: RGB)? {
-        var result: [Segment] = []
-        var color: RGB?
-        for (columnIndex, column) in layout.columns.enumerated() {
-            for cell in column.cells {
-                guard let entry = cell.entries.first(where: { $0.item.id == itemID }),
-                      let lane = entry.lane else { continue }
-                color = config.color(for: entry.item)
-                let cellRect = metrics.cellRect(column: columnIndex, day: cell.key.day)
-                var rect = CGRect(
-                    x: cellRect.minX + metrics.laneOffset(lane),
-                    y: cellRect.minY,
-                    width: GridMetrics.stripeWidth,
-                    height: cellRect.height
-                )
-                if entry.isFirstDay {
-                    rect.origin.y += metrics.entryInset
-                    rect.size.height -= metrics.entryInset
-                }
-                if entry.isLastDay {
-                    rect.size.height -= metrics.entryInset
-                }
-                result.append(Segment(rect: rect, isFirst: entry.isFirstDay, isLast: entry.isLastDay))
-            }
-        }
-        guard let color, !result.isEmpty else { return nil }
-        return (result, color)
-    }
-
-    var body: some View {
-        if let found = segments() {
-            let outline = config.theme.primaryText
-            let fill = Color(rgb: EventPalette.marker(for: found.color, dark: config.dark))
-            Canvas { context, _ in
-                // Outline first, then the stripe on top; neighbouring segments merge into one band.
-                for segment in found.segments {
-                    var rect = segment.rect.insetBy(dx: -3.5, dy: 0)
-                    if segment.isFirst {
-                        rect.origin.y -= 1.5
-                        rect.size.height += 1.5
-                    }
-                    if segment.isLast {
-                        rect.size.height += 1.5
-                    }
-                    context.fill(Path(rect), with: .color(outline))
-                }
-                for segment in found.segments {
-                    context.fill(Path(segment.rect.insetBy(dx: -2, dy: 0)), with: .color(fill))
-                }
-            }
-            .frame(width: metrics.size.width, height: metrics.size.height)
-            .allowsHitTesting(false)
         }
     }
 }

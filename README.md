@@ -14,7 +14,7 @@ ACYVO only reads. It never creates, changes or deletes events or reminders; edit
   - Reminders with a due date: open circle in the list's colour, title in normal text.
 - **Busy days:** titles are shown in the order multi-day, all-day, timed, reminder, as many as fit readably. The bar of every all-day event is always drawn; only timed events and reminders are ever folded into "+n".
 - **Preview:** point at a day and a list of everything on it opens beside it. Move the pointer into the list and it stays open; click an entry there to open it in Apple Calendar or Reminders. It closes when the pointer leaves the day and the list.
-- **Which stripe is which:** pointing at a stripe, a title or a row in the preview highlights that event's stripe along its whole length. Click an entry to keep it marked; click the free part of a day or press Esc to clear. Double-click an entry to open it, or the free part of a day to open that day.
+- **Which entry is which:** pointing at a bar, a title or a circle marks that entry's row in the preview. Double-click an entry to open it, or the free part of a day to jump to that day in Apple Calendar.
 - **Calendar filter:** show or hide calendars and reminder lists in the sidebar. Save selections as calendar sets.
 - **Search:** type in the search field to highlight matching titles and locations and fade everything else.
 - **All-day only:** hides timed events and reminders, leaving trips, holidays and deadlines.
@@ -30,7 +30,7 @@ The interface is German when macOS is set to German, English otherwise.
 | --- | --- |
 | ← / → | Previous / next year (or month in rolling view) |
 | T | Jump to today |
-| Esc | Close the preview, clear the marked entry and the search |
+| Esc | Close the preview, clear the search |
 | ⌘F | Search |
 | ⌘D | All-day only |
 | ⌘R | Rolling view |
